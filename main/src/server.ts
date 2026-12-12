@@ -28,7 +28,20 @@ if (!process.env.VITE_DEV_SERVER_URL) {
     )
       return;
 
-    const filePath = req.url === "/" ? "/index.html" : req.url!;
+    // the page address may carry a query ("/?ee2-window=1")
+    let pathname = "/";
+    try {
+      pathname = decodeURIComponent(
+        new URL(req.url ?? "/", "http://localhost").pathname,
+      );
+    } catch {}
+    const filePath = pathname === "/" ? "/index.html" : pathname;
+    const fullPath = path.join(__dirname, filePath);
+    if (!fullPath.startsWith(__dirname + path.sep)) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
     switch (path.extname(filePath)) {
       case ".html":
         res.setHeader("content-type", "text/html");
@@ -44,7 +57,13 @@ if (!process.env.VITE_DEV_SERVER_URL) {
         break;
     }
 
-    fs.createReadStream(path.join(__dirname, filePath)).pipe(res);
+    const stream = fs.createReadStream(fullPath);
+    // a missing file answers 404 instead of crashing the app
+    stream.on("error", () => {
+      res.statusCode = 404;
+      res.end();
+    });
+    stream.pipe(res);
   });
 }
 
