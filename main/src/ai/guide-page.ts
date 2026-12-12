@@ -56,38 +56,40 @@ async function run(
   args: string[],
   opts: { input?: string; timeout: number },
 ) {
-  return await new Promise<{ code: number | null; stdout: string; stderr: string }>(
-    (resolve, reject) => {
-      const child = spawn(cmd[0], [...cmd.slice(1), ...args], {
-        windowsHide: true,
-        env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
-      });
-      let stdout = "";
-      let stderr = "";
-      const timer = setTimeout(() => {
-        child.kill();
-        reject(new Error("timeout"));
-      }, opts.timeout);
-      child.stdout.setEncoding("utf8");
-      child.stderr.setEncoding("utf8");
-      child.stdout.on("data", (d: string) => {
-        stdout += d;
-        if (stdout.length > MAX_OUTPUT) child.kill();
-      });
-      child.stderr.on("data", (d: string) => {
-        stderr = (stderr + d).slice(-4000);
-      });
-      child.on("error", (e) => {
-        clearTimeout(timer);
-        reject(e);
-      });
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        resolve({ code, stdout, stderr });
-      });
-      child.stdin.end(opts.input ?? "");
-    },
-  );
+  return await new Promise<{
+    code: number | null;
+    stdout: string;
+    stderr: string;
+  }>((resolve, reject) => {
+    const child = spawn(cmd[0], [...cmd.slice(1), ...args], {
+      windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8", PYTHONUTF8: "1" },
+    });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("timeout"));
+    }, opts.timeout);
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", (d: string) => {
+      stdout += d;
+      if (stdout.length > MAX_OUTPUT) child.kill();
+    });
+    child.stderr.on("data", (d: string) => {
+      stderr = (stderr + d).slice(-4000);
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ code, stdout, stderr });
+    });
+    child.stdin.end(opts.input ?? "");
+  });
 }
 
 /** First Python on this PC that can import crawl4ai. */

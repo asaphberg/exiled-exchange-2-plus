@@ -41,15 +41,15 @@
             </option>
           </select>
           <button
-            v-if="provider === 'openai' && hasKey"
+            v-if="provider !== 'anthropic' && hasKey"
             type="button"
             class="rounded-md px-1.5 text-gray-400 hover:text-white"
-            :title="t(':models_refresh', 'Reload the model list')"
-            @click="loadOpenAiModels"
+            :title="t(':models_refresh')"
+            @click="refreshModels"
           >
             <i
               class="fas fa-sync-alt"
-              :class="{ 'fa-spin': openaiModelsLoading }"
+              :class="{ 'fa-spin': currentModelsLoading }"
             />
           </button>
         </label>
@@ -90,9 +90,9 @@
               class="min-w-0 flex-1 rounded-md bg-gray-800 px-2 py-1.5 font-sans text-sm"
               :placeholder="
                 t(
-                  provider === 'openai'
-                    ? ':key_placeholder_openai'
-                    : ':key_placeholder_claude',
+                  provider === 'anthropic'
+                    ? ':key_placeholder_claude'
+                    : `:key_placeholder_${provider}`,
                 )
               "
             />
@@ -471,7 +471,9 @@ export default defineComponent({
 
     onMounted(async () => {
       await ai.loadStatus();
-      if (ai.provider.value === "openai") void ai.loadOpenAiModels();
+      if (ai.provider.value !== "anthropic") {
+        void ai.loadModels(ai.provider.value);
+      }
     });
     onBeforeUnmount(() => clearInterval(timer));
     // one clock for both waits (analysis and reading the guide page)
@@ -633,25 +635,29 @@ export default defineComponent({
       providers: [
         { id: "anthropic" as const, label: "Claude" },
         { id: "openai" as const, label: "OpenAI" },
+        { id: "google" as const, label: "Gemini" },
       ],
       modelHint: computed(() => {
-        if (ai.provider.value !== "openai") return "";
-        if (!ai.hasKey.value)
-          return t(
-            ":models_need_key",
-            "Save your OpenAI key to list its models",
-          );
-        if (ai.openaiModelsLoading.value)
-          return t(":models_loading", "Loading models…");
-        return ai.openaiModels.value.length
-          ? ""
-          : t(":models_empty", "No models found for this key");
+        const p = ai.provider.value;
+        if (p === "anthropic") return "";
+        if (!ai.hasKey.value) return t(":models_need_key");
+        if (ai.modelsLoading[p]) return t(":models_loading");
+        return ai.listedModels[p].length ? "" : t(":models_empty");
       }),
-      modelOptions: computed(() =>
-        ai.provider.value === "openai"
-          ? ai.openaiModels.value
-          : (ai.status.value?.claudeModels ?? []),
-      ),
+      modelOptions: computed(() => {
+        const p = ai.provider.value;
+        return p === "anthropic"
+          ? (ai.status.value?.claudeModels ?? [])
+          : ai.listedModels[p];
+      }),
+      currentModelsLoading: computed(() => {
+        const p = ai.provider.value;
+        return p !== "anthropic" && ai.modelsLoading[p];
+      }),
+      refreshModels() {
+        const p = ai.provider.value;
+        if (p !== "anthropic") void ai.loadModels(p);
+      },
       submitKey,
       cancelKeyEdit,
       removeKey,

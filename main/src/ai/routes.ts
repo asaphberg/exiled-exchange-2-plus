@@ -16,6 +16,7 @@ import {
   DEFAULT_CLAUDE_MODEL,
 } from "./anthropic";
 import { analyzeWithOpenAi, listOpenAiModels } from "./openai";
+import { analyzeWithGemini, listGeminiModels } from "./gemini";
 import { systemPrompt } from "./prompt";
 import { crawlGuidePage, guidePagesDir } from "./guide-page";
 import { shell } from "electron";
@@ -68,6 +69,7 @@ function providerOf(value: unknown): AiProvider {
 function redact(text: string, key: string | null) {
   let out = key ? text.split(key).join("[key]") : text;
   out = out.replace(/sk-[A-Za-z0-9_-]{8,}/g, "sk-…");
+  out = out.replace(/AIza[0-9A-Za-z_-]{20,}/g, "AIza…");
   return out.slice(0, 500);
 }
 
@@ -160,7 +162,11 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   try {
     if (url.pathname === "/ai/models") {
       const models =
-        provider === "openai" ? await listOpenAiModels(key) : CLAUDE_MODELS;
+        provider === "openai"
+          ? await listOpenAiModels(key)
+          : provider === "google"
+            ? await listGeminiModels(key)
+            : CLAUDE_MODELS;
       send(res, 200, { models });
       return;
     }
@@ -176,7 +182,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       const reply =
         provider === "openai"
           ? await analyzeWithOpenAi(key, request)
-          : await analyzeWithClaude(key, request);
+          : provider === "google"
+            ? await analyzeWithGemini(key, request)
+            : await analyzeWithClaude(key, request);
       send(res, 200, { ...reply, provider, ms: Date.now() - started });
       return;
     }

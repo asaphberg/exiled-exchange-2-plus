@@ -185,3 +185,43 @@ describe("OpenAI model list", () => {
     expect(recommendedOpenAiModel(["gpt-5.5", "gpt-5.4"])).toBe("gpt-5.5");
   });
 });
+
+describe("Gemini model list", () => {
+  const ACCOUNT = [
+    "gemini-3.1-flash-lite",
+    "gemini-flash-latest",
+    "gemini-4-hydrogen",
+    "gemini-3.1-pro-preview",
+    "gemini-4-carbon",
+    "gemini-3.8-flash",
+    "gemini-4-neon",
+    "gemini-3.5-flash-lite",
+    "gemini-2.0-flash-001",
+  ];
+
+  it("lists the newest stable models first, strongest tier first", async () => {
+    const { sortGeminiModels } = await import("@/web/ai/analysis");
+    expect(sortGeminiModels(ACCOUNT)).toEqual([
+      "gemini-4-carbon",
+      "gemini-4-neon",
+      "gemini-4-hydrogen",
+      "gemini-3.8-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-3.1-pro-preview",
+      "gemini-2.0-flash-001",
+      "gemini-flash-latest",
+    ]);
+  });
+
+  it("recommends Neon, then Hydrogen", async () => {
+    const { sortGeminiModels, recommendedGeminiModel } =
+      await import("@/web/ai/analysis");
+    expect(recommendedGeminiModel(sortGeminiModels(ACCOUNT))).toBe(
+      "gemini-4-neon",
+    );
+    expect(
+      recommendedGeminiModel(["gemini-4-hydrogen", "gemini-3.8-flash"]),
+    ).toBe("gemini-4-hydrogen");
+  });
+});

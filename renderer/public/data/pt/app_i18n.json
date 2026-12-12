@@ -703,7 +703,7 @@
     "page_error_no-crawl4ai": "Não encontrei o crawl4ai. Instale com \"pip install -U crawl4ai\" e depois \"crawl4ai-setup\".",
     "page_error_timeout": "A página demorou demais para carregar. Tente de novo.",
     "page_error_failed": "Não consegui ler a página",
-    "models_need_key": "Salve sua chave da OpenAI para listar os modelos",
+    "models_need_key": "Salve sua chave para listar os modelos",
     "models_loading": "Carregando modelos…",
     "models_empty": "Nenhum modelo encontrado para esta chave",
     "models_refresh": "Recarregar a lista de modelos",
@@ -711,6 +711,7 @@
     "fix_swapped_weapon_only": "Corrigido: \"{0}\" só existe em armas; buscando \"{1}\".",
     "fix_swapped_not_weapon": "Corrigido: \"{0}\" não existe em armas; buscando \"{1}\".",
     "fix_removed_weapon_only": "Removido: \"{0}\" só existe em armas.",
-    "fix_removed_no_listing": "Removido: \"{0}\" — nenhum anúncio deste tipo de item tem esse status."
+    "fix_removed_no_listing": "Removido: \"{0}\" — nenhum anúncio deste tipo de item tem esse status.",
+    "key_placeholder_google": "Chave da API do Gemini (aistudio.google.com)"
   }
 }

@@ -2,8 +2,8 @@ import { app, safeStorage } from "electron";
 import fs from "fs/promises";
 import path from "path";
 
-export type AiProvider = "anthropic" | "openai";
-export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openai"];
+export type AiProvider = "anthropic" | "openai" | "google";
+export const AI_PROVIDERS: AiProvider[] = ["anthropic", "openai", "google"];
 
 /**
  * API keys for the AI analysis, kept only in the main process.
@@ -73,5 +73,6 @@ export async function keyStatus(): Promise<Record<AiProvider, boolean>> {
   return {
     anthropic: Boolean(keys.anthropic),
     openai: Boolean(keys.openai),
+    google: Boolean(keys.google),
   };
 }

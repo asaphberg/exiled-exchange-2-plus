@@ -775,7 +775,7 @@
     "page_error_no-crawl4ai": "crawl4ai was not found. Install it with \"pip install -U crawl4ai\" and then \"crawl4ai-setup\".",
     "page_error_timeout": "The page took too long to load. Try again.",
     "page_error_failed": "Could not read the page",
-    "models_need_key": "Save your OpenAI key to list its models",
+    "models_need_key": "Save your key to list its models",
     "models_loading": "Loading models…",
     "models_empty": "No models found for this key",
     "models_refresh": "Reload the model list",
@@ -783,6 +783,7 @@
     "fix_swapped_weapon_only": "Fixed: \"{0}\" only rolls on weapons; searching \"{1}\" instead.",
     "fix_swapped_not_weapon": "Fixed: \"{0}\" does not roll on weapons; searching \"{1}\" instead.",
     "fix_removed_weapon_only": "Left out: \"{0}\" only rolls on weapons.",
-    "fix_removed_no_listing": "Left out: \"{0}\" — no listing of this item type has it."
+    "fix_removed_no_listing": "Left out: \"{0}\" — no listing of this item type has it.",
+    "key_placeholder_google": "Gemini API key (aistudio.google.com)"
   }
 }

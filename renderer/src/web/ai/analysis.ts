@@ -29,7 +29,9 @@ import {
   type StatEntry,
 } from "./trade-fix";
 
-export type AiProvider = "anthropic" | "openai";
+export type AiProvider = "anthropic" | "openai" | "google";
+/** providers whose model list comes from the account */
+export type ListedProvider = "openai" | "google";
 
 export interface AiAction {
   priority: "high" | "medium" | "low";
@@ -62,6 +64,7 @@ export interface AiAnalysisConfig {
   provider?: AiProvider;
   claudeModel?: string;
   openaiModel?: string;
+  googleModel?: string;
   language?: "pt" | "en";
   notes?: string;
   notesName?: string;
@@ -254,6 +257,58 @@ function statRef(tradeId: string) {
   return stat?.ref ?? tradeId;
 }
 
+/** Gemini tiers, from the most capable to the cheapest. */
+const GEMINI_TIERS = [
+  "carbon",
+  "pro",
+  "neon",
+  "hydrogen",
+  "flash",
+  "flash-lite",
+];
+
+/**
+ * Gemini's text models, best default first: numbered stable models before
+ * previews, aliases ("gemini-flash-latest") and dated snapshots; newest
+ * version first, each version from its strongest tier to the cheapest.
+ */
+export function sortGeminiModels(ids: string[]) {
+  const info = (id: string) => {
+    const m = /^gemini-(\d+(?:\.\d+)?)-(.+)$/.exec(id);
+    const rest = m?.[2] ?? "";
+    const base = rest.replace(/-(preview|exp).*$/, "").replace(/-\d+$/, "");
+    const tier = GEMINI_TIERS.indexOf(base);
+    return {
+      alias: m ? 0 : 1,
+      dated: Number(/-\d{2}-\d{2}$|-\d{3}$/.test(id)),
+      preview: Number(/(preview|exp)/.test(rest)),
+      version: m ? parseFloat(m[1]) : 0,
+      tier: tier === -1 ? GEMINI_TIERS.length : tier,
+    };
+  };
+  return [...ids].sort((a, b) => {
+    const x = info(a);
+    const y = info(b);
+    return (
+      x.alias - y.alias ||
+      x.dated - y.dated ||
+      x.preview - y.preview ||
+      y.version - x.version ||
+      x.tier - y.tier ||
+      a.localeCompare(b)
+    );
+  });
+}
+
+/** Good value for this task: the newest Neon tier, else Hydrogen, else the first. */
+export function recommendedGeminiModel(sorted: string[]) {
+  return (
+    sorted.find((id) => /^gemini-[\d.]+-neon$/.test(id)) ??
+    sorted.find((id) => /^gemini-[\d.]+-hydrogen$/.test(id)) ??
+    sorted[0]
+  );
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -312,8 +367,14 @@ export const useAiAnalysis = createGlobalState(() => {
   const leagues = useLeagues();
 
   const status = shallowRef<AiStatus | null>(null);
-  const openaiModels = shallowRef<string[]>([]);
-  const openaiModelsLoading = shallowRef(false);
+  const listedModels = reactive<Record<ListedProvider, string[]>>({
+    openai: [],
+    google: [],
+  });
+  const modelsLoading = reactive<Record<ListedProvider, boolean>>({
+    openai: false,
+    google: false,
+  });
   const busy = shallowRef(false);
   const error = shallowRef<{ code: string; message: string } | null>(null);
   const startedAt = shallowRef(0);
@@ -343,20 +404,26 @@ export const useAiAnalysis = createGlobalState(() => {
     }
   }
 
-  async function loadOpenAiModels() {
-    if (!status.value?.keys.openai || openaiModelsLoading.value) return;
-    openaiModelsLoading.value = true;
+  /** Models of the account, for the providers that list them. */
+  async function loadModels(which: ListedProvider = "openai") {
+    if (!status.value?.keys[which] || modelsLoading[which]) return;
+    modelsLoading[which] = true;
     try {
       const data = await postJson<{ models: string[] }>("/ai/models", {
-        provider: "openai",
+        provider: which,
       });
-      openaiModels.value = sortOpenAiModels(data.models);
-      const current = config().openaiModel;
-      if (
-        (!current || !openaiModels.value.includes(current)) &&
-        openaiModels.value.length
-      ) {
-        config().openaiModel = recommendedOpenAiModel(openaiModels.value);
+      const sorted =
+        which === "openai"
+          ? sortOpenAiModels(data.models)
+          : sortGeminiModels(data.models);
+      listedModels[which] = sorted;
+      const field = which === "openai" ? "openaiModel" : "googleModel";
+      const current = config()[field];
+      if ((!current || !sorted.includes(current)) && sorted.length) {
+        config()[field] =
+          which === "openai"
+            ? recommendedOpenAiModel(sorted)
+            : recommendedGeminiModel(sorted);
         saveConfig();
       }
     } catch (e) {
@@ -365,7 +432,7 @@ export const useAiAnalysis = createGlobalState(() => {
         message: String((e as Error).message),
       };
     } finally {
-      openaiModelsLoading.value = false;
+      modelsLoading[which] = false;
     }
   }
 
@@ -378,7 +445,7 @@ export const useAiAnalysis = createGlobalState(() => {
         key,
       });
       if (status.value) status.value = { ...status.value, keys: data.keys };
-      if (provider === "openai" && key) await loadOpenAiModels();
+      if (provider !== "anthropic" && key) await loadModels(provider);
       return true;
     } catch (e) {
       error.value = {
@@ -394,8 +461,8 @@ export const useAiAnalysis = createGlobalState(() => {
     set: (value) => {
       config().provider = value;
       saveConfig();
-      if (value === "openai" && !openaiModels.value.length) {
-        void loadOpenAiModels();
+      if (value !== "anthropic" && !listedModels[value].length) {
+        void loadModels(value);
       }
     },
   });
@@ -403,11 +470,14 @@ export const useAiAnalysis = createGlobalState(() => {
     get: () =>
       provider.value === "openai"
         ? (config().openaiModel ?? "")
-        : (config().claudeModel ??
-          status.value?.defaultClaudeModel ??
-          "claude-opus-5-5"),
+        : provider.value === "google"
+          ? (config().googleModel ?? "")
+          : (config().claudeModel ??
+            status.value?.defaultClaudeModel ??
+            "claude-opus-5-5"),
     set: (value) => {
       if (provider.value === "openai") config().openaiModel = value;
+      else if (provider.value === "google") config().googleModel = value;
       else config().claudeModel = value;
       saveConfig();
     },
@@ -666,9 +736,9 @@ export const useAiAnalysis = createGlobalState(() => {
     status,
     loadStatus,
     saveKey,
-    openaiModels,
-    openaiModelsLoading,
-    loadOpenAiModels,
+    listedModels,
+    modelsLoading,
+    loadModels,
     provider,
     model,
     language,
