@@ -25,13 +25,8 @@
             >{{ league.text }}</ui-radio
           >
         </div>
-        <div class="mb-4 flex gap-x-2">
-          <div class="text-gray-500">{{ t("settings.private_league") }}</div>
-          <input
-            v-model="customLeagueId"
-            placeholder="My League (PL12345)"
-            class="mb-1 flex-1 rounded bg-gray-900 px-1"
-          />
+        <div class="mb-4 italic text-gray-500">
+          {{ t("market.league_only_current") }}
         </div>
       </template>
     </div>
@@ -80,6 +75,40 @@
         <ui-radio v-model="searchStatRange" :value="0">{{
           t(":fill_roll_exact")
         }}</ui-radio>
+      </div>
+    </div>
+    <div class="mb-2">
+      <div class="mb-1 flex-1">{{ t("market.margin_title") }}</div>
+      <div class="mb-1 flex gap-x-6">
+        <div class="flex items-center">
+          <span class="mr-1">{{ t("market.below") }} −</span>
+          <input
+            v-model.number="marketBelowPct"
+            class="font-poe block w-16 rounded bg-gray-900 px-1 text-center"
+          />
+          <span class="ml-1">%</span>
+        </div>
+        <div class="flex items-center">
+          <span class="mr-1">{{ t("market.above") }} +</span>
+          <input
+            v-model.number="marketAbovePct"
+            class="font-poe block w-16 rounded bg-gray-900 px-1 text-center"
+          />
+          <span class="ml-1">%</span>
+        </div>
+      </div>
+      <div class="mb-4 italic text-gray-500">
+        {{ t("market.margin_hint") }}
+      </div>
+    </div>
+    <div class="mb-4">
+      <div class="mb-1 flex-1">{{ t("market.listings_to_load") }}</div>
+      <input
+        v-model.number="marketListings"
+        class="font-poe mb-1 block w-16 rounded bg-gray-900 px-1 text-center"
+      />
+      <div class="italic text-gray-500">
+        {{ t("market.listings_to_load_hint") }}
       </div>
     </div>
     <div class="mb-4">
@@ -296,6 +325,22 @@ export default defineComponent({
     const { availableCoreCurrencies } = usePoeninja();
     const { t } = useI18nNs("price_check");
 
+    function percentModel(
+      key: "marketBelowPct" | "marketAbovePct" | "marketListings",
+      min: number,
+      max: number,
+    ) {
+      return computed<number>({
+        get() {
+          return configWidget.value[key];
+        },
+        set(value) {
+          if (typeof value !== "number" || !Number.isFinite(value)) return;
+          configWidget.value[key] = Math.min(max, Math.max(min, value));
+        },
+      });
+    }
+
     return {
       t,
       leagueId: configModelValue(() => props.config, "leagueId"),
@@ -348,6 +393,9 @@ export default defineComponent({
         () => configWidget.value,
         "currencyVolume",
       ),
+      marketBelowPct: percentModel("marketBelowPct", 0, 100),
+      marketAbovePct: percentModel("marketAbovePct", 0, 1000),
+      marketListings: percentModel("marketListings", 10, 100),
       searchStatRange: computed<number>({
         get() {
           return configWidget.value.searchStatRange;

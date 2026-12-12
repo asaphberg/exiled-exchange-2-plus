@@ -39,7 +39,8 @@ export class AppUpdater {
 
     if (!autoUpdater.autoDownload || process.platform === "darwin") {
       this.noAutoUpdatesReason = "not-supported";
-    } else if (process.argv.includes("--no-updates")) {
+    } else {
+      // Personal fork: never download the official release over this build.
       autoUpdater.autoDownload = false;
       this.noAutoUpdatesReason = "disabled-by-flag";
     }

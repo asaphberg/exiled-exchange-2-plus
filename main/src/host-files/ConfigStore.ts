@@ -44,3 +44,20 @@ export class ConfigStore {
     }
   }
 }
+
+/**
+ * Reads only `windowMode` from the saved config, before any client connects.
+ * Defaults to "monitor" (separate window on a second monitor).
+ */
+export async function readWindowMode(): Promise<"overlay" | "monitor"> {
+  try {
+    const contents = await fs.readFile(
+      path.join(app.getPath("userData"), "apt-data", "config.json"),
+      "utf8",
+    );
+    const cfg = JSON.parse(contents) as { windowMode?: string };
+    return cfg.windowMode === "overlay" ? "overlay" : "monitor";
+  } catch {
+    return "monitor";
+  }
+}

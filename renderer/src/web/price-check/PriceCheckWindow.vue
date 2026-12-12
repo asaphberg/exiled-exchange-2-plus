@@ -8,16 +8,18 @@
     }"
   >
     <div
-      v-if="!isBrowserShown"
+      v-if="!isBrowserShown && !isWindowMode"
       class="layout-column shrink-0"
       style="width: var(--game-panel)"
     ></div>
     <div
       id="price-window"
-      class="layout-column pointer-events-auto shrink-0 text-gray-200"
-      style="width: 28.75rem"
+      class="layout-column pointer-events-auto text-gray-200"
+      :class="isWindowMode ? 'relative min-w-0 flex-1' : 'shrink-0'"
+      :style="isWindowMode ? undefined : 'width: 28.75rem'"
     >
       <AppTitleBar
+        v-if="!isWindowMode"
         @close="closePriceCheck"
         @click="openLeagueSelection"
         :title="title"
@@ -56,7 +58,7 @@
       <div class="layout-column min-h-0 grow bg-gray-800">
         <background-info />
         <check-position-circle
-          v-if="showCheckPos"
+          v-if="showCheckPos && !isWindowMode"
           :position="checkPosition"
           style="z-index: -1"
         />
@@ -91,6 +93,10 @@
             :advanced-check="advancedCheck"
           />
         </template>
+        <rate-limiter-state
+          v-if="isWindowMode"
+          class="pointer-events-auto absolute bottom-2 right-2"
+        />
         <div v-if="isBrowserShown" class="truncate bg-gray-900 px-6 py-2">
           <i18n-t keypath="app.toggle_browser_hint" tag="div">
             <span class="rounded bg-gray-400 px-1 text-gray-900">{{
@@ -107,7 +113,7 @@
       width="100%"
       height="100%"
     />
-    <div v-else class="layout-column min-w-0 flex-1">
+    <div v-else-if="!isWindowMode" class="layout-column min-w-0 flex-1">
       <div
         class="flex"
         :class="{
@@ -206,6 +212,12 @@ export default defineComponent({
         initialDelay: 48,
         defaultCurrency: null,
         listingType: "securable",
+        marketBelowPct: 30,
+        marketAbovePct: 30,
+        marketListings: 40,
+        marketShowOutside: false,
+        marketCenter: "average",
+        marketRateColumns: ["divine", "exalted", "chaos"],
         savedAugments: {},
       };
     },
@@ -429,6 +441,7 @@ export default defineComponent({
 
     return {
       t,
+      isWindowMode: Host.isWindowMode,
       clickPosition,
       isBrowserShown,
       iframeEl,

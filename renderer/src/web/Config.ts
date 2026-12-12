@@ -8,6 +8,8 @@ import type { ItemCheckWidget } from "./item-check/widget";
 import type { ItemSearchWidget } from "./item-search/widget";
 import { registry as widgetRegistry } from "./overlay/widget-registry.js";
 import { LibraryWidget } from "./library/widget";
+import type { BuildAdvisorConfig } from "./build/advisor";
+import type { AiAnalysisConfig } from "./ai/analysis";
 
 const _config = shallowRef<Config | null>(null);
 let _lastSavedConfig: Config | null = null;
@@ -31,7 +33,12 @@ export function saveConfig(opts?: { isTemporary: boolean }) {
   const rawConfig = toRaw(_config.value!);
   if (
     rawConfig.widgets.some(
-      (w) => w.wmZorder === "exclusive" && w.wmWants === "show",
+      (w) =>
+        w.wmZorder === "exclusive" &&
+        w.wmWants === "show" &&
+        // in window mode the price check stays open all the time, so only
+        // the settings (edited as a draft) may hold the save back
+        (!Host.isWindowMode || w.wmType === "settings"),
     )
   ) {
     return;
@@ -157,10 +164,15 @@ export interface Config {
   alphas: Array<"library" | "beta-coe">;
   tipsFrequency: TipsFrequency;
   readClientLog: boolean; // default to false, opt-in only
+  // "monitor": normal window on a second monitor, "overlay": original overlay
+  windowMode: "overlay" | "monitor";
+  // character vs build guide comparison (window mode)
+  buildAdvisor?: BuildAdvisorConfig;
+  aiAnalysis?: AiAnalysisConfig;
 }
 
 export const defaultConfig = (): Config => ({
-  configVersion: 36,
+  configVersion: 37,
   overlayKey: "Shift + Space",
   overlayBackground: "rgba(129, 139, 149, 0.15)",
   overlayBackgroundClose: true,
@@ -233,6 +245,7 @@ export const defaultConfig = (): Config => ({
   alphas: [],
   tipsFrequency: TipsFrequency.Normal,
   readClientLog: false, // default to false, opt-in only
+  windowMode: "monitor",
 });
 
 function upgradeConfig(_config: Config): Config {
@@ -700,6 +713,19 @@ function upgradeConfig(_config: Config): Config {
     itemCheck.filterBladeKey = null;
 
     config.configVersion = 36;
+  }
+
+  if (config.configVersion < 37) {
+    // personal fork: second monitor window + market panel
+    config.windowMode = "monitor";
+    const priceCheck = config.widgets.find((w) => w.wmType === "price-check")!;
+    priceCheck.marketBelowPct = 30;
+    priceCheck.marketAbovePct = 30;
+    priceCheck.marketListings = 40;
+    priceCheck.marketShowOutside = false;
+    priceCheck.marketCenter = "average";
+
+    config.configVersion = 37;
   }
   /* eslint-enable */
 

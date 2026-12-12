@@ -6,6 +6,7 @@ export class AppTray {
   public overlayKey = "Shift + Space";
   private tray: Tray;
   serverPort = 0;
+  onShowWindow?: () => void;
 
   constructor(server: ServerEvents) {
     let trayImage = nativeImage.createFromPath(
@@ -23,8 +24,11 @@ export class AppTray {
     }
 
     this.tray = new Tray(trayImage);
-    this.tray.setToolTip(`Exiled Exchange 2 v${app.getVersion()}`);
+    this.tray.setToolTip(`Exiled Exchange 2 Plus v${app.getVersion()}`);
     this.rebuildMenu();
+    this.tray.on("click", () => {
+      this.onShowWindow?.();
+    });
 
     server.onEventAnyClient("CLIENT->MAIN::user-action", ({ action }) => {
       if (action === "quit") {
@@ -35,6 +39,12 @@ export class AppTray {
 
   rebuildMenu() {
     const contextMenu = Menu.buildFromTemplate([
+      {
+        label: "Mostrar janela",
+        click: () => {
+          this.onShowWindow?.();
+        },
+      },
       {
         label: "Settings/League",
         click: () => {

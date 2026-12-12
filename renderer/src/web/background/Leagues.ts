@@ -21,6 +21,8 @@ interface League {
 export const useLeagues = createGlobalState(() => {
   const isLoading = shallowRef(false);
   const error = shallowRef<string | null>(null);
+  // Only the current PoE2 trade league (no Standard, Hardcore, SSF,
+  // Ruthless or private leagues).
   const tradeLeagues = shallowRef<League[]>([]);
 
   const selectedId = computed<string | undefined>({
@@ -55,21 +57,26 @@ export const useLeagues = createGlobalState(() => {
       if (!response.ok)
         throw new Error(JSON.stringify(Object.fromEntries(response.headers)));
       const leagues: { result: TradeLeague[] } = await response.json();
-      tradeLeagues.value = leagues.result.map((league) => {
-        return { id: league.id, isPopular: true, text: league.text };
-      });
+      tradeLeagues.value = leagues.result
+        .filter((league) => isCurrentSoftcoreLeague(league.id))
+        .map((league) => {
+          return { id: league.id, isPopular: true, text: league.text };
+        });
+
+      if (!tradeLeagues.value.length) {
+        AppConfig().leagueId = undefined;
+        throw new Error(
+          `No current trade league found (only: ${leagues.result
+            .map((league) => league.id)
+            .join(", ")})`,
+        );
+      }
 
       const leagueIsAlive = tradeLeagues.value.some(
         (league) => league.id === selectedId.value,
       );
-      if (!leagueIsAlive && !isPrivateLeague(selectedId.value ?? "")) {
-        if (tradeLeagues.value.length > 2) {
-          const TMP_CHALLENGE = 2;
-          selectedId.value = tradeLeagues.value[TMP_CHALLENGE].id;
-        } else {
-          const STANDARD = 0;
-          selectedId.value = tradeLeagues.value[STANDARD].id;
-        }
+      if (!leagueIsAlive) {
+        selectedId.value = tradeLeagues.value[0].id;
       }
     } catch (e) {
       error.value = (e as Error).message;
@@ -87,6 +94,13 @@ export const useLeagues = createGlobalState(() => {
     load,
   };
 });
+
+export function isCurrentSoftcoreLeague(id: string) {
+  if (id === "Standard" || id === "Hardcore") return false;
+  if (/^(HC|Hardcore)\b/i.test(id)) return false;
+  if (/\bSSF\b|Solo Self-Found/i.test(id)) return false;
+  return !isPrivateLeague(id);
+}
 
 function isPrivateLeague(id: string) {
   if (id.includes("Ruthless")) {

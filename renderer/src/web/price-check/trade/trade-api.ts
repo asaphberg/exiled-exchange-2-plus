@@ -19,6 +19,7 @@ export function useTradeApi() {
   const error = shallowRef<string | null>(null);
   const searchResult = shallowRef<SearchResult | null>(null);
   const fetchResults = shallowRef<PricingResult[]>([]);
+  const isLoading = shallowRef(false);
 
   const groupedResults = computed(() => {
     const out: Array<PricingResult & { listedTimes: number }> = [];
@@ -52,9 +53,13 @@ export function useTradeApi() {
     filters: ItemFilters,
     stats: StatFilter[],
     item: ParsedItem,
+    opts: { minListings?: number } = {},
   ) {
+    const minListings = Math.min(opts.minListings ?? 0, API_FETCH_LIMIT);
+    const thisSearchId = searchId + 1;
     try {
       searchId += 1;
+      isLoading.value = true;
       error.value = null;
       searchResult.value = null;
       const _fetchResults: PricingResult[] = shallowReactive([]);
@@ -107,7 +112,9 @@ export function useTradeApi() {
           0,
         );
         if (
-          (totalNotGrouped < MIN_NOT_GROUPED || totalGrouped < MIN_GROUPED) &&
+          (totalNotGrouped < MIN_NOT_GROUPED ||
+            totalGrouped < MIN_GROUPED ||
+            fetched < minListings) &&
           fetched < _searchResult.result.length &&
           fetched < API_FETCH_LIMIT
         ) {
@@ -125,8 +132,11 @@ export function useTradeApi() {
       await fetchMore();
     } catch (err) {
       error.value = (err as Error).message;
+    } finally {
+      // only the latest search owns the loading flag
+      if (thisSearchId === searchId) isLoading.value = false;
     }
   }
 
-  return { error, searchResult, groupedResults, search };
+  return { error, searchResult, groupedResults, search, isLoading };
 }

@@ -58,6 +58,16 @@ export interface PriceCheckWidget extends Widget {
   defaultCurrency: string | null;
   listingType: "online" | "any" | "available" | "securable" | "onlineleague";
   initialDelay: number;
+  // market panel (window mode): listings shown within the average -below%/+above%
+  marketBelowPct: number;
+  marketAbovePct: number;
+  // how many listings to load before computing the average
+  marketListings: number;
+  marketShowOutside: boolean;
+  // value the margin is applied to
+  marketCenter: "average" | "median";
+  // currencies (trade ids) used as columns on the exchange rates page
+  marketRateColumns?: string[];
   savedAugments: {
     [key: string]: Array<string | null>;
   };

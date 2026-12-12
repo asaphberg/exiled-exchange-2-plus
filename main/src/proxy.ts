@@ -17,6 +17,11 @@ const PROXY_HOSTS = [
   { host: "www.poeprices.info", official: false },
   // me :)
   { host: "api.exiledexchange2.dev", official: false },
+  // build sites (Path of Building codes)
+  { host: "pobb.in", official: false },
+  { host: "maxroll.gg", official: false },
+  { host: "api.pob.codes", official: false },
+  { host: "poe2db.tw", official: false },
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class

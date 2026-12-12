@@ -1,5 +1,59 @@
 <template>
-  <div v-if="noUniqueSelection" class="layout-column min-h-0 p-4">
+  <!-- Window mode (second monitor): filters on the left, market on the right -->
+  <div
+    v-if="noUniqueSelection && isWindowMode"
+    class="flex min-h-0 flex-1 gap-4 p-4"
+  >
+    <div class="flex w-[30rem] shrink-0 flex-col overflow-y-auto pr-1">
+      <filter-name :filters="itemFilters" :item="item" />
+      <price-trend :item="item" :filters="itemFilters" />
+      <filters-block
+        ref="filtersComponent"
+        :filters="itemFilters"
+        :stats="itemStats"
+        :item="item"
+        :presets="presets"
+        @preset="selectPreset"
+        @submit="doSearch = true"
+      />
+      <div v-if="!doSearch" class="mb-2 flex items-center justify-between">
+        <div class="flex w-40" @mouseenter="handleSearchMouseenter">
+          <button class="btn" @click="doSearch = true" style="min-width: 5rem">
+            {{ t("Search") }}
+          </button>
+        </div>
+        <div class="flex flex-row gap-1">
+          <trade-links v-if="tradeAPI === 'trade'" :get-link="makeTradeLink" />
+        </div>
+      </div>
+      <stack-value :filters="itemFilters" :item="item" />
+    </div>
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <trade-listing
+        v-if="tradeAPI === 'trade' && doSearch"
+        ref="tradeService"
+        :filters="itemFilters"
+        :stats="itemStats"
+        :item="item"
+      />
+      <trade-bulk
+        v-if="tradeAPI === 'bulk' && doSearch"
+        ref="tradeService"
+        :filters="itemFilters"
+        :item="item"
+      />
+      <div
+        v-if="!doSearch"
+        class="flex flex-1 flex-col items-center justify-center gap-3 text-gray-400"
+      >
+        <div>{{ t("market.search_hint") }}</div>
+        <button class="btn text-lg" @click="doSearch = true">
+          {{ t("Search") }}
+        </button>
+      </div>
+    </div>
+  </div>
+  <div v-else-if="noUniqueSelection" class="layout-column min-h-0 p-4">
     <filter-name :filters="itemFilters" :item="item" />
     <!-- <price-prediction v-if="showPredictedPrice" class="mb-4" :item="item" /> -->
     <!-- <price-trend v-else :item="item" :filters="itemFilters" /> -->
@@ -83,6 +137,7 @@ import PricePrediction from "./price-prediction/PricePrediction.vue";
 import StackValue from "./stack-value/StackValue.vue";
 import FilterName from "./filters/FilterName.vue";
 import Tip from "../help/Tip.vue";
+import { Host } from "@/web/background/IPC";
 import {
   CATEGORY_TO_TRADE_ID,
   createTradeRequest,
@@ -326,6 +381,7 @@ export default defineComponent({
 
     return {
       t,
+      isWindowMode: Host.isWindowMode,
       itemFilters,
       itemStats,
       doSearch,

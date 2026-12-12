@@ -1,6 +1,22 @@
 <template>
   <div class="max-w-md p-2">
     <div class="mb-4">
+      <div class="mb-1 flex-1">
+        {{ t(":window_mode") }}
+        <span class="rounded bg-gray-200 px-1 text-gray-900">{{
+          t("Restart required")
+        }}</span>
+      </div>
+      <div class="flex gap-x-4">
+        <ui-radio v-model="windowMode" value="monitor">{{
+          t(":window_mode_monitor")
+        }}</ui-radio>
+        <ui-radio v-model="windowMode" value="overlay">{{
+          t(":window_mode_overlay")
+        }}</ui-radio>
+      </div>
+    </div>
+    <div class="mb-4">
       <div class="mb-1 flex-1">{{ t(":language") }}</div>
       <select v-model="language" class="w-24 rounded bg-gray-700 p-1">
         <option value="en">English</option>
@@ -252,6 +268,7 @@ export default defineComponent({
         "hideOverlayOnBlur",
       ),
       windowTitle: configModelValue(() => props.config, "windowTitle"),
+      windowMode: configModelValue(() => props.config, "windowMode"),
       enableAlphas: configModelValue(() => props.config, "enableAlphas"),
       readClientLog: configModelValue(() => props.config, "readClientLog"),
       libraryAlpha,

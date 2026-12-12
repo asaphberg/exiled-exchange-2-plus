@@ -95,7 +95,8 @@ export type IpcEvent =
   | IpcConfigChanged
   | IpcUserAction
   | IpcWriteToFile
-  | IpcReparseLog;
+  | IpcReparseLog
+  | IpcPobBuildsChanged;
 
 export type IpcEventPayload<
   Name extends IpcEvent["name"],
@@ -198,6 +199,14 @@ type IpcOcrText = Event<
     pressTime: number;
     ocrTime: number;
     paragraphs: string[];
+  }
+>;
+
+// a Path of Building build file was saved (file: path relative to the builds folder)
+type IpcPobBuildsChanged = Event<
+  "MAIN->CLIENT::pob-builds-changed",
+  {
+    file: string | null;
   }
 >;
 

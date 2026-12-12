@@ -1,5 +1,10 @@
 <template>
-  <div v-if="!error" class="layout-column min-h-0" style="height: auto">
+  <div
+    v-if="!error"
+    class="layout-column min-h-0"
+    :class="{ 'flex-1': isWindowMode }"
+    :style="isWindowMode ? undefined : 'height: auto'"
+  >
     <div class="mb-2 flex pl-2">
       <div class="mr-2 flex items-baseline text-gray-500">
         <span class="mr-1">{{ t(":matched") }}</span>
@@ -11,7 +16,11 @@
       <trade-links v-if="list" :get-link="makeTradeLink" />
     </div>
 
-    <div class="layout-column overflow-y-auto overflow-x-hidden">
+    <template v-if="isWindowMode">
+      <market-panel :results="rawResults" :loading="isLoading" :item="item" />
+      <extraction-value :item="item" :first-result="rawResults.at(0)" />
+    </template>
+    <div v-else class="layout-column overflow-y-auto overflow-x-hidden">
       <table class="table-stripped w-full">
         <thead>
           <tr class="text-left">
@@ -150,6 +159,8 @@ import { useTradeApi } from "./trade-api";
 import { GEM, GRANTS_REAL_SKILL } from "@/parser/meta";
 import ItemSumPrice from "@/web/ui/ItemSumPrice.vue";
 import ExtractionValue from "./ExtractionValue.vue";
+import MarketPanel from "../market/MarketPanel.vue";
+import { Host } from "@/web/background/IPC";
 
 const slowdown = artificialSlowdown(900);
 
@@ -157,6 +168,7 @@ const SHOW_RESULTS = 20;
 
 export default defineComponent({
   components: {
+    MarketPanel,
     ExtractionValue,
     ItemQuickPrice,
     ItemSumPrice,
@@ -190,7 +202,9 @@ export default defineComponent({
       { immediate: true },
     );
 
-    const { error, searchResult, groupedResults, search } = useTradeApi();
+    const { error, searchResult, groupedResults, search, isLoading } =
+      useTradeApi();
+    const isWindowMode = Host.isWindowMode;
 
     const showBrowser = inject<(url: string) => void>("builtin-browser")!;
 
@@ -243,8 +257,13 @@ export default defineComponent({
         }
       }),
       execSearch: () => {
-        search(props.filters, props.stats, props.item);
+        search(props.filters, props.stats, props.item, {
+          minListings: isWindowMode ? widget.value.marketListings : 0,
+        });
       },
+      isWindowMode,
+      isLoading,
+      rawResults: groupedResults,
       execFilterExaltDivine: () => {
         props.filters.trade.currency = "exalted_divine";
       },

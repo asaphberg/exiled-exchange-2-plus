@@ -914,7 +914,7 @@ function enableGoodRolledFilters(filters: StatFilter[], abovePct: number) {
   }
 }
 
-function itemBaseMaxModifiersOfType(
+export function itemBaseMaxModifiersOfType(
   category: ItemCategory | undefined,
   rarity: ItemRarity | undefined,
 ) {

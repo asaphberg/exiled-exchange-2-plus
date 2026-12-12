@@ -1,14 +1,22 @@
 <template>
-  <div class="flex flex-row items-start" v-if="result.displayItem">
-    <div v-if="result.displayItem.icon" class="bg-gray-600 bg-opacity-50">
-      <ui-detailed-item-img
-        :icon="result.displayItem.icon.url"
-        :item-width="result.displayItem.icon.w"
-        :item-height="result.displayItem.icon.h"
-        :sockets="result.displayItem.sockets"
-      />
+  <div
+    :class="
+      fill ? 'flex w-full flex-row items-stretch' : 'flex flex-row items-start'
+    "
+    v-if="result.displayItem"
+  >
+    <div v-if="result.displayItem.icon" class="flex flex-col gap-1 self-start">
+      <div class="bg-gray-600 bg-opacity-50">
+        <ui-detailed-item-img
+          :icon="result.displayItem.icon.url"
+          :item-width="result.displayItem.icon.w"
+          :item-height="result.displayItem.icon.h"
+          :sockets="result.displayItem.sockets"
+        />
+      </div>
+      <slot name="below-image" />
     </div>
-    <div class="flex flex-col bg-black text-center">
+    <div class="flex flex-col bg-black text-center" :class="{ 'flex-1': fill }">
       <div
         class="flex flex-col items-center justify-center px-8 text-base"
         :class="
@@ -30,11 +38,14 @@
         <template v-for="(section, index) in sections">
           <div v-if="section.content" :key="index">
             <div
-              v-for="mod in section.content"
-              :key="mod.text"
+              v-for="(mod, modIdx) in section.content"
+              :key="`${modIdx}-${mod.text}`"
               class="flex items-center justify-between gap-1"
             >
-              <span class="flex-grow text-center">
+              <span
+                class="flex-grow text-center"
+                :class="{ 'italic opacity-70': mod.empty }"
+              >
                 <span
                   :class="
                     mod.value
@@ -82,7 +93,10 @@
 
 <script lang="ts">
 import { defineComponent, PropType } from "vue";
-import { PricingResult } from "./pathofexile-trade";
+import { DisplayItemLine, PricingResult } from "./pathofexile-trade";
+
+type Line = DisplayItemLine & { empty?: boolean };
+const UNREACHABLE_COLOR = 9 as DisplayItemLine["color"];
 import { useI18n } from "vue-i18n";
 import UiDetailedItemImg from "@/web/ui/UiDetailedItemImg.vue";
 
@@ -105,6 +119,16 @@ export default defineComponent({
       type: Object as PropType<PricingResult>,
       required: true,
     },
+    // stretch to the parent size (cards in the market panel)
+    fill: {
+      type: Boolean,
+      default: false,
+    },
+    // free affix slots to show as "Empty Prefix" / "Empty Suffix"
+    emptyAffixes: {
+      type: Object as PropType<{ prefixes: number; suffixes: number }>,
+      default: undefined,
+    },
   },
   setup(props) {
     const item = props.result.displayItem;
@@ -118,7 +142,34 @@ export default defineComponent({
       return translated;
     }
 
-    const sections = item
+    // empty prefixes go after the last prefix, empty suffixes at the end
+    function withEmptyAffixes(lines: Line[]): Line[] {
+      const empty = props.emptyAffixes;
+      if (!empty || (!empty.prefixes && !empty.suffixes)) return lines;
+      const make = (text: string): Line => ({
+        text,
+        color: UNREACHABLE_COLOR,
+        empty: true,
+      });
+      let lastPrefix = -1;
+      lines.forEach((line, idx) => {
+        if (line.tier?.trim().startsWith("P")) lastPrefix = idx;
+      });
+      const out = [...lines];
+      out.splice(
+        lastPrefix + 1,
+        0,
+        ...Array.from({ length: empty.prefixes }, () =>
+          make("market.empty_prefix"),
+        ),
+      );
+      for (let i = 0; i < empty.suffixes; i++) {
+        out.push(make("market.empty_suffix"));
+      }
+      return out;
+    }
+
+    const sections: Array<{ key: string; content: Line[] | undefined }> = item
       ? [
           { key: "nameBlock", content: item.nameBlock },
           { key: "itemProps", content: item.itemProps },
@@ -128,14 +179,14 @@ export default defineComponent({
           { key: "implicitMods", content: item.implicitMods },
           {
             key: "explicitMods",
-            content: [
+            content: withEmptyAffixes([
               // ? maybe keep
               ...(item.fracturedMods ?? []),
               ...(item.explicitMods ?? []),
               ...(item.desecratedMods ?? []),
               ...(item.mutatedMods ?? []),
               ...(item.veiledMods ?? []),
-            ],
+            ]),
           },
           { key: "pseudoMods", content: item.pseudoMods },
         ]

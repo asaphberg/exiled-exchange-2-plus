@@ -2,56 +2,88 @@
   <div
     id="overlay-window"
     class="relative h-full w-full overflow-hidden"
+    :class="{ 'flex flex-col': isWindowMode }"
     :style="{ '--game-panel': poePanelWidth.toFixed(4) + 'px' }"
   >
-    <!-- <div style="border: 4px solid red; top: 0; left: 0; height: 100%; width: 100%; position: absolute;"></div> -->
+    <!-- window mode: tabs on top, the widgets fill the area below -->
+    <window-tabs
+      v-if="isWindowMode"
+      v-model="activeTab"
+      @settings="openSettings"
+    />
     <div
-      style="top: 0; left: 0; height: 100%; width: 100%; position: absolute"
-      :style="{ background: overlayBackground }"
-      @click="handleBackgroundClick"
-    ></div>
-    <template v-for="widget of widgets" :key="widget.wmId">
-      <component
-        v-show="isVisible(widget.wmId)"
-        :config="widget"
-        :id="`widget-${widget.wmId}`"
-        :is="registry.getWidgetComponent(widget.wmType)"
-      />
-    </template>
-    <pre
-      v-if="showLogs"
-      class="widget-default-style mx-auto mt-6 overflow-hidden p-4"
-      style="
-        max-width: 38rem;
-        z-index: 999;
-        position: absolute;
-        left: 0;
-        right: 0;
-      "
-      >{{ logs }}</pre>
-    <loading-animation />
-    <div
-      v-if="showEditingNotification"
-      class="widget-default-style mx-auto mt-6 bg-blue-600 p-6 text-center text-base"
-      style="
-        min-width: 30rem;
-        z-index: 998;
-        width: fit-content;
-        position: absolute;
-        left: 0;
-        right: 0;
+      :class="
+        isWindowMode ? 'relative min-h-0 flex-1' : 'relative h-full w-full'
       "
     >
-      <i18n-t keypath="reopen_settings">
-        <span class="rounded bg-blue-800 px-1">{{ overlayKey }}</span>
-      </i18n-t>
-    </div>
-    <!-- <template v-if="isDev">
+      <!-- <div style="border: 4px solid red; top: 0; left: 0; height: 100%; width: 100%; position: absolute;"></div> -->
+      <div
+        style="top: 0; left: 0; height: 100%; width: 100%; position: absolute"
+        :style="{ background: overlayBackground }"
+        @click="handleBackgroundClick"
+      ></div>
+      <window-home v-if="isWindowMode" />
+      <template v-for="widget of widgets" :key="widget.wmId">
+        <component
+          v-show="isVisible(widget.wmId)"
+          :config="widget"
+          :id="`widget-${widget.wmId}`"
+          :is="registry.getWidgetComponent(widget.wmType)"
+        />
+      </template>
+      <pre
+        v-if="showLogs"
+        class="widget-default-style mx-auto mt-6 overflow-hidden p-4"
+        style="
+          max-width: 38rem;
+          z-index: 999;
+          position: absolute;
+          left: 0;
+          right: 0;
+        "
+        >{{ logs }}</pre>
+      <loading-animation />
+      <div
+        v-if="showEditingNotification"
+        class="widget-default-style mx-auto mt-6 bg-blue-600 p-6 text-center text-base"
+        style="
+          min-width: 30rem;
+          z-index: 998;
+          width: fit-content;
+          position: absolute;
+          left: 0;
+          right: 0;
+        "
+      >
+        <i18n-t keypath="reopen_settings">
+          <span class="rounded bg-blue-800 px-1">{{ overlayKey }}</span>
+        </i18n-t>
+      </div>
+      <!-- <template v-if="isDev">
       <dev-widget text="DEV" />
     </template> -->
-    <!-- <div v-show="!gameFocused && !active">
+      <!-- <div v-show="!gameFocused && !active">
       <div style="right: 24px; bottom: 24px; position: absolute;" class="bg-red-500 p-2 rounded">Game window is not active</div>
     </div> -->
+      <build-page
+        v-if="isWindowMode"
+        v-show="activeTab === 'build'"
+        class="absolute inset-0"
+        style="z-index: 900"
+      />
+      <exchange-rates-page
+        v-if="isWindowMode"
+        v-show="activeTab === 'rates'"
+        class="absolute inset-0"
+        style="z-index: 900"
+      />
+      <ai-analysis-page
+        v-if="isWindowMode"
+        v-show="activeTab === 'ai'"
+        class="absolute inset-0"
+        style="z-index: 900"
+      />
+    </div>
   </div>
 </template>
 
@@ -77,6 +109,11 @@ import { usePoeninja } from "@/web/background/Prices";
 import { useLeagues } from "@/web/background/Leagues";
 import { useClientLog } from "@/web/client-log/client-log";
 import DevWidget from "./DevWidget.vue";
+import WindowHome from "@/web/price-check/market/WindowHome.vue";
+import WindowTabs, { WindowTab } from "@/web/price-check/market/WindowTabs.vue";
+import ExchangeRatesPage from "@/web/price-check/market/ExchangeRatesPage.vue";
+import BuildPage from "@/web/build/BuildPage.vue";
+import AiAnalysisPage from "@/web/ai/AiAnalysisPage.vue";
 
 type WMID = Widget["wmId"];
 
@@ -84,6 +121,11 @@ export default defineComponent({
   components: {
     LoadingAnimation,
     DevWidget,
+    WindowHome,
+    WindowTabs,
+    ExchangeRatesPage,
+    BuildPage,
+    AiAnalysisPage,
   },
   setup() {
     usePoeninja();
@@ -94,6 +136,12 @@ export default defineComponent({
     const gameFocused = shallowRef(false);
     const hideUI = shallowRef(false);
     const showEditingNotification = shallowRef(false);
+    const activeTab = shallowRef<WindowTab>("trade");
+
+    // a new item from the game always opens the trade tab
+    Host.onEvent("MAIN->CLIENT::item-text", () => {
+      activeTab.value = "trade";
+    });
 
     watch(active, (active) => {
       if (active) {
@@ -344,6 +392,12 @@ export default defineComponent({
       setFlag,
     });
 
+    function openSettings() {
+      activeTab.value = "trade";
+      const settings = AppConfig().widgets.find((w) => w.wmType === "settings");
+      if (settings) show(settings.wmId);
+    }
+
     function handleBackgroundClick() {
       if (AppConfig().overlayAlwaysClose) {
         Host.sendEvent({
@@ -405,6 +459,9 @@ export default defineComponent({
         () => !active.value && showEditingNotification.value,
       ),
       registry,
+      isWindowMode: Host.isWindowMode,
+      activeTab,
+      openSettings,
       isDev: import.meta.env.DEV,
     };
   },

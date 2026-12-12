@@ -7,11 +7,15 @@ import {
 import type { ServerEvents } from "../server";
 import type { Logger } from "../RemoteLogger";
 import type { GameWindow } from "./GameWindow";
+import { MonitorWindow } from "./MonitorWindow";
+
+export type WindowMode = "overlay" | "monitor";
 
 export class OverlayWindow {
   public isInteractable = false;
   public wasUsedRecently = true;
   private window?: BrowserWindow;
+  private monitor?: MonitorWindow;
   private overlayKey: string = "Shift + Space";
   private isOverlayKeyUsed = false;
   private shouldShowOverlay = true;
@@ -21,6 +25,7 @@ export class OverlayWindow {
     private server: ServerEvents,
     private logger: Logger,
     private poeWindow: GameWindow,
+    private mode: WindowMode = "overlay",
   ) {
     this.server.onEventAnyClient(
       "OVERLAY->MAIN::focus-game",
@@ -34,6 +39,19 @@ export class OverlayWindow {
     });
 
     if (process.argv.includes("--no-overlay")) return;
+
+    if (this.mode === "monitor") {
+      // No transparent overlay: the game is only tracked (focus/hotkeys)
+      // and the UI lives in a normal window on another monitor.
+      this.monitor = new MonitorWindow(this.poeWindow, () => {
+        OverlayController.focusTarget();
+      });
+      this.monitor.window.webContents.on(
+        "before-input-event",
+        this.handleExtraCommands,
+      );
+      return;
+    }
 
     this.server.onEventAnyClient("OVERLAY->MAIN::render-state", (e) => {
       this.shouldShowOverlay = e.shouldShow;
@@ -78,6 +96,12 @@ export class OverlayWindow {
     const url =
       process.env.VITE_DEV_SERVER_URL || `http://localhost:${port}/index.html`;
 
+    if (this.monitor) {
+      // DevTools: Ctrl + Shift + I
+      this.monitor.loadURL(`${url}?ee2-window=1`);
+      return;
+    }
+
     if (!this.window) {
       shell.openExternal(url);
       return;
@@ -92,6 +116,10 @@ export class OverlayWindow {
   }
 
   assertOverlayActive = () => {
+    if (this.monitor) {
+      this.monitor.reveal({ focus: true });
+      return;
+    }
     if (!this.isInteractable) {
       this.isInteractable = true;
 
@@ -103,6 +131,10 @@ export class OverlayWindow {
   };
 
   assertGameActive = () => {
+    if (this.monitor) {
+      if (this.monitor.isFocused) OverlayController.focusTarget();
+      return;
+    }
     if (this.isInteractable) {
       this.isInteractable = false;
       OverlayController.focusTarget();
@@ -113,6 +145,14 @@ export class OverlayWindow {
   };
 
   toggleActiveState = () => {
+    if (this.monitor) {
+      if (this.monitor.isFocused) {
+        OverlayController.focusTarget();
+      } else {
+        this.monitor.reveal({ focus: true });
+      }
+      return;
+    }
     this.isOverlayKeyUsed = true;
     if (this.isInteractable) {
       this.assertGameActive();
@@ -120,6 +160,23 @@ export class OverlayWindow {
       this.assertOverlayActive();
     }
   };
+
+  /**
+   * Called after an item was copied by a hotkey.
+   * In monitor mode the price window is brought up on its monitor.
+   */
+  revealForItem(target: string, focus: boolean) {
+    if (!this.monitor || target !== "price-check") return;
+    this.monitor.reveal({ focus });
+  }
+
+  showMainWindow() {
+    this.monitor?.reveal({ focus: true });
+  }
+
+  get isMonitorMode() {
+    return this.monitor != null;
+  }
 
   updateOpts(
     overlayKey: string,
@@ -155,6 +212,8 @@ export class OverlayWindow {
     switch (code) {
       case "Escape":
       case "Ctrl + W": {
+        // a normal window keeps Escape for the page itself
+        if (this.monitor) break;
         event.preventDefault();
         process.nextTick(this.assertGameActive);
         break;
@@ -178,7 +237,7 @@ export class OverlayWindow {
         // ----------------------
         "Path of Exile 2 is running with administrator rights.\n" +
           "\n" +
-          "You need to restart Exiled Exchange 2 with administrator rights.",
+          "You need to restart Exiled Exchange 2 Plus with administrator rights.",
       );
     } else {
       this.server.sendEventTo("broadcast", {

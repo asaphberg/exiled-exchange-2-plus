@@ -125,7 +125,46 @@ export interface ParserState extends ParsedItem {
   name: string;
   baseType: string | undefined;
   infoVariants: BaseType[];
+  // text after "Item Class: ", used when the base is not in the item data
+  itemClassText?: string;
 }
+
+/**
+ * English "Item Class" names of equipment, used only for bases that are
+ * missing from the item data (new league bases found through the trade site),
+ * so they still get weapon/armour properties like DPS.
+ */
+const ITEM_CLASS_TO_CATEGORY = new Map<string, ItemCategory>([
+  ["Traps", ItemCategory.Trap],
+  ["Bows", ItemCategory.Bow],
+  ["Crossbows", ItemCategory.Crossbow],
+  ["Quarterstaves", ItemCategory.Warstaff],
+  ["Spears", ItemCategory.Spear],
+  ["Flails", ItemCategory.Flail],
+  ["Talismans", ItemCategory.Talisman],
+  ["Claws", ItemCategory.Claw],
+  ["Daggers", ItemCategory.Dagger],
+  ["Wands", ItemCategory.Wand],
+  ["Staves", ItemCategory.Staff],
+  ["Sceptres", ItemCategory.Sceptre],
+  ["One Hand Swords", ItemCategory.OneHandedSword],
+  ["One Hand Axes", ItemCategory.OneHandedAxe],
+  ["One Hand Maces", ItemCategory.OneHandedMace],
+  ["Two Hand Swords", ItemCategory.TwoHandedSword],
+  ["Two Hand Axes", ItemCategory.TwoHandedAxe],
+  ["Two Hand Maces", ItemCategory.TwoHandedMace],
+  ["Quivers", ItemCategory.Quiver],
+  ["Shields", ItemCategory.Shield],
+  ["Bucklers", ItemCategory.Buckler],
+  ["Foci", ItemCategory.Focus],
+  ["Body Armours", ItemCategory.BodyArmour],
+  ["Helmets", ItemCategory.Helmet],
+  ["Gloves", ItemCategory.Gloves],
+  ["Boots", ItemCategory.Boots],
+  ["Amulets", ItemCategory.Amulet],
+  ["Rings", ItemCategory.Ring],
+  ["Belts", ItemCategory.Belt],
+]);
 
 const parsers: Array<ParserFn | { virtual: VirtualParserFn }> = [
   parseUnidentified,
@@ -346,6 +385,22 @@ function findInDatabase(item: ParserState) {
     if (!info?.length) {
       return err("item.unknown");
     }
+    // base only known by the trade site: take the category from "Item Class"
+    const classCategory =
+      item.itemClassText && ITEM_CLASS_TO_CATEGORY.get(item.itemClassText);
+    if (classCategory) {
+      info = info.map((base) =>
+        base.craftable?.category === ItemCategory.Unknown || !base.craftable
+          ? {
+              ...base,
+              craftable: { ...base.craftable, category: classCategory },
+            }
+          : base,
+      );
+      if (!item.category || item.category === ItemCategory.Unknown) {
+        item.category = classCategory;
+      }
+    }
   }
 
   if (info[0].unique) {
@@ -541,6 +596,9 @@ function parseNamePlate(section: string[]) {
   let line = section.shift();
 
   let missingItemClass = false;
+  const itemClassText = line?.startsWith(_$.ITEM_CLASS)
+    ? line.slice(_$.ITEM_CLASS.length).trim()
+    : undefined;
 
   if (!line?.startsWith(_$.ITEM_CLASS)) {
     // HACK: Meta skill gems
@@ -592,6 +650,7 @@ function parseNamePlate(section: string[]) {
     info: undefined!,
     infoVariants: undefined!,
     rawText: undefined!,
+    itemClassText,
   };
 
   switch (rarityText) {

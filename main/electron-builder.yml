@@ -1,6 +1,7 @@
 publish:
   - "github"
-productName: "Exiled Exchange 2"
+appId: "com.asaphberg.exiled-exchange-2-plus"
+productName: "Exiled Exchange 2 Plus"
 npmRebuild: false
 toolsets:
   appimage: 1.0.3
@@ -14,13 +15,16 @@ files:
     to: "."
 extraMetadata:
   main: "main.js"
+  # separate settings folder and install from the original Exiled Exchange 2
+  name: "exiled-exchange-2-plus"
+  productName: "Exiled Exchange 2 Plus"
 nsis:
+  artifactName: "Exiled-Exchange-2-Plus-Setup-${version}.${ext}"
   oneClick: false
   allowToChangeInstallationDirectory: true
 win:
   target:
     - "nsis"
-    - "portable"
 linux:
   target:
     - "AppImage"

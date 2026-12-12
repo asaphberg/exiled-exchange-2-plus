@@ -218,7 +218,15 @@ export class Shortcuts {
                     focusOverlay: Boolean(action.focusOverlay),
                   },
                 });
-                if (action.focusOverlay && this.overlay.wasUsedRecently) {
+                if (this.overlay.isMonitorMode) {
+                  this.overlay.revealForItem(
+                    action.target,
+                    Boolean(action.focusOverlay),
+                  );
+                } else if (
+                  action.focusOverlay &&
+                  this.overlay.wasUsedRecently
+                ) {
                   this.overlay.assertOverlayActive();
                 }
               })

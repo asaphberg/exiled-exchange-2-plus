@@ -7,6 +7,7 @@ import { startServer, eventPipe, server } from "./server";
 import { Logger } from "./RemoteLogger";
 import { GameWindow } from "./windowing/GameWindow";
 import { OverlayWindow } from "./windowing/OverlayWindow";
+import { readWindowMode } from "./host-files/ConfigStore";
 import { GameConfig } from "./host-files/GameConfig";
 import { Shortcuts } from "./shortcuts/Shortcuts";
 import { AppUpdater } from "./AppUpdater";
@@ -14,6 +15,8 @@ import { AppTray } from "./AppTray";
 import { OverlayVisibility } from "./windowing/OverlayVisibility";
 import { GameLogWatcher } from "./host-files/GameLogWatcher";
 import { HttpProxy } from "./proxy";
+import { registerPobBuilds, watchPobBuilds } from "./host-files/PobBuilds";
+import { registerAiRoutes } from "./ai/routes";
 import { installExtension, VUEJS_DEVTOOLS } from "electron-devtools-installer";
 import { FileWriter } from "./host-files/FileWriter";
 
@@ -70,6 +73,9 @@ let tray: AppTray;
     const appUpdater = new AppUpdater(eventPipe);
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const _httpProxy = new HttpProxy(server, logger);
+    registerPobBuilds(server);
+    registerAiRoutes(server);
+    watchPobBuilds(eventPipe);
     const fileWriter = new FileWriter(eventPipe, logger);
     const gameLogWatcher = new GameLogWatcher(eventPipe, logger, fileWriter);
 
@@ -91,7 +97,19 @@ let tray: AppTray;
 
     setTimeout(
       async () => {
-        const overlay = new OverlayWindow(eventPipe, logger, poeWindow);
+        const windowMode = process.argv.includes("--overlay")
+          ? "overlay"
+          : await readWindowMode();
+        logger.write(`info [Window] mode: ${windowMode}`);
+        const overlay = new OverlayWindow(
+          eventPipe,
+          logger,
+          poeWindow,
+          windowMode,
+        );
+        tray.onShowWindow = () => {
+          overlay.showMainWindow();
+        };
         // eslint-disable-next-line no-new
         new OverlayVisibility(eventPipe, overlay, gameConfig);
         const shortcuts = await Shortcuts.create(

@@ -7,6 +7,12 @@ import type {
 import { shallowRef } from "vue";
 import Sockette from "sockette";
 
+// Set by the main process when the UI runs in a normal window
+// on a second monitor instead of the transparent overlay.
+const IS_WINDOW_MODE = new URLSearchParams(window.location.search).has(
+  "ee2-window",
+);
+
 class HostTransport {
   private evBus = new EventTarget();
   private socket!: Sockette;
@@ -85,8 +91,16 @@ class HostTransport {
     return await window.fetch(`/proxy/${url as string}`, init);
   };
 
+  /**
+   * True only for the transparent overlay. In window mode the UI behaves
+   * like a regular browser client (no overlay focus/visibility events).
+   */
   get isElectron() {
-    return navigator.userAgent.includes("Electron");
+    return navigator.userAgent.includes("Electron") && !IS_WINDOW_MODE;
+  }
+
+  get isWindowMode() {
+    return IS_WINDOW_MODE;
   }
 }
 

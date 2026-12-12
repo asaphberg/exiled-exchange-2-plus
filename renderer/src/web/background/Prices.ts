@@ -4,7 +4,7 @@ import { Host } from "@/web/background/IPC";
 import { useLeagues } from "./Leagues";
 import { AppConfig } from "../Config";
 import { PriceCheckWidget } from "../overlay/widgets";
-import { DropEntry, ITEM_BY_REF } from "@/assets/data";
+import { DropEntry, ITEM_BY_REF, TRADE_TAG_TO_REF } from "@/assets/data";
 
 export type NinjaSchema = NinjaSchemaV1;
 type NinjaSchemaV1 = {
@@ -41,6 +41,24 @@ interface NinjaDenseStashInfo {
     totalChange: number;
     data: Array<number | null>;
   };
+}
+
+/** One line of a poe.ninja exchange overview (prices in Divine Orbs). */
+export interface NinjaExchangeLine {
+  name: string;
+  primaryValue: number;
+  detailsId: string;
+  id?: string;
+  volumePrimaryValue?: number;
+  sparkline?: { totalChange: number; data: Array<number | null> };
+}
+
+/** A whole poe.ninja category (Currency, Omens, Runes, ...). */
+export interface NinjaOverview {
+  type: string;
+  url: string;
+  ns: string;
+  lines: NinjaExchangeLine[];
 }
 
 interface NinjaXchgRates {
@@ -147,6 +165,17 @@ export const usePoeninja = createGlobalState(() => {
     undefined,
   );
 
+  /**
+   * How many units of each core currency one Divine Orb buys (from poe.ninja),
+   * e.g. { exalted: 400, chaos: 30 }.
+   */
+  const ninjaRates = shallowRef<Record<string, number>>({});
+  /** Bumped every time price data is (re)loaded, for reactive consumers. */
+  const dataVersion = shallowRef(0);
+  /** Exchange categories from poe.ninja, for the exchange rates page. */
+  const exchangeOverviews = shallowRef<NinjaOverview[]>([]);
+  const lastLoadedAt = shallowRef<number | null>(null);
+
   const isLoading = shallowRef(false);
   let PRICES_DB: PriceDatabase = [];
   let lastUpdateTime = 0;
@@ -207,9 +236,11 @@ export const usePoeninja = createGlobalState(() => {
       const ninjaXchg = parseXchg(jsonBlob);
 
       PRICES_DB = splitJsonBlob(jsonBlob, ninjaSchema);
+      exchangeOverviews.value = parseExchangeOverviews(jsonBlob, ninjaSchema);
 
       // TODO: update to search for requested currency instead of divine
       const divineRates = ninjaXchg.rates;
+      ninjaRates.value = { ...(divineRates ?? {}) };
       const preferred = selectedCoreCurrency.value;
 
       if (divineRates && Object.values(divineRates).some((v) => v >= 10)) {
@@ -230,11 +261,43 @@ export const usePoeninja = createGlobalState(() => {
       priceCache = new Map<string, CurrencyValue>();
 
       lastUpdateTime = Date.now();
+      lastLoadedAt.value = lastUpdateTime;
+      dataVersion.value += 1;
     } catch (e) {
       console.warn(e);
     } finally {
       isLoading.value = false;
     }
+  }
+
+  /**
+   * Value in Divine Orbs of `amount` units of a trade currency tag
+   * ("divine", "exalted", "chaos", "annul", "greater-chaos-orb", ...).
+   */
+  function tradeCurrencyToDiv(tag: string, amount: number): number | undefined {
+    if (tag === "divine") return amount;
+    const rate = ninjaRates.value[tag];
+    if (rate) return amount / rate;
+    const refName = TRADE_TAG_TO_REF.get(tag);
+    if (!refName) return undefined;
+    return refToDiv(refName, amount);
+  }
+
+  /** Value in Divine Orbs of `amount` units of an item ref name (e.g. "Orb of Annulment"). */
+  function refToDiv(refName: string, amount = 1): number | undefined {
+    if (refName === "Divine Orb") return amount;
+    if (refName === "Exalted Orb" && ninjaRates.value.exalted) {
+      return amount / ninjaRates.value.exalted;
+    }
+    if (refName === "Chaos Orb" && ninjaRates.value.chaos) {
+      return amount / ninjaRates.value.chaos;
+    }
+    const price = findPriceByQuery({
+      ns: "ITEM",
+      name: refName,
+      variant: undefined,
+    });
+    return price ? price.primaryValue * amount : undefined;
   }
 
   function queuePricesFetch() {
@@ -439,6 +502,7 @@ export const usePoeninja = createGlobalState(() => {
 
   watch(leagues.selectedId, () => {
     xchgRate.value = undefined;
+    ninjaRates.value = {};
     PRICES_DB = [];
     load(true);
   });
@@ -452,6 +516,14 @@ export const usePoeninja = createGlobalState(() => {
   });
 
   return {
+    exchangeOverviews: readonly(exchangeOverviews),
+    lastLoadedAt: readonly(lastLoadedAt),
+    isLoading: readonly(isLoading),
+    refresh: () => load(true),
+    divineRates: readonly(ninjaRates),
+    dataVersion: readonly(dataVersion),
+    tradeCurrencyToDiv,
+    refToDiv,
     xchgRate: readonly(xchgRate),
     xchgRateCurrency: readonly(selectedCoreCurrency),
     findPriceByQuery,
@@ -467,6 +539,33 @@ export const usePoeninja = createGlobalState(() => {
     comparePrice,
   };
 });
+
+/** Tradable (currency exchange) categories, parsed for display. */
+function parseExchangeOverviews(
+  jsonBlob: string,
+  schema: NinjaSchema,
+): NinjaOverview[] {
+  try {
+    const data = JSON.parse(jsonBlob) as {
+      itemOverviews?: Array<{ type: string; lines?: NinjaExchangeLine[] }>;
+    };
+    return (data.itemOverviews ?? []).flatMap((overview) => {
+      const info = schema.map.find((entry) => entry.type === overview.type);
+      if (!info || !info.cx || info.ns !== "ITEM") return [];
+      return [
+        {
+          type: overview.type,
+          url: info.url,
+          ns: info.ns,
+          lines: (overview.lines ?? []).filter((line) => line.primaryValue > 0),
+        },
+      ];
+    });
+  } catch (e) {
+    console.warn(e);
+    return [];
+  }
+}
 
 function parseXchg(jsonBlob: string): NinjaXchgRates {
   const RATES = '{"rates":';

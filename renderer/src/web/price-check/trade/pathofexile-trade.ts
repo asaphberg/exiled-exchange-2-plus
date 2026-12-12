@@ -125,6 +125,9 @@ const CONVERT_CURRENCY: Record<string, string> = {
   "greater-exalted-orb": "G. exalted",
   "perfect-exalted-orb": "P. exalted",
 };
+const UNCONVERT_CURRENCY: Record<string, string> = Object.fromEntries(
+  Object.entries(CONVERT_CURRENCY).map(([tag, short]) => [short, tag]),
+);
 
 enum TradePropType {
   Unused,
@@ -270,7 +273,7 @@ interface FilterRange {
   max?: number;
 }
 
-interface TradeRequest {
+export interface TradeRequest {
   query: {
     status: { option: "available" | "securable" | "online" | "any" };
     name?: string | { discriminator: string; option: string };
@@ -540,6 +543,8 @@ export interface DisplayItem {
   veiledMods?: DisplayItemLine[];
   extended?: Array<{ text: string; value: number }>;
   itemTags?: DisplayItemLine[];
+  // prefixes/suffixes the item has, when the trade site tells the tiers
+  affixCounts?: { prefixes: number; suffixes: number };
   sockets: Array<{ group: number; type: string; item?: string }>;
   icon?: {
     url: string;
@@ -559,6 +564,8 @@ export interface PricingResult {
   relativeDate: string;
   priceAmount: number;
   priceCurrency: string;
+  // original trade currency tag ("exalted", "greater-chaos-orb", ...)
+  priceCurrencyTag: string;
   priceCurrencyRank?: number;
   normalizedPrice?: string;
   normalizedPriceCurrency?: CoreCurrency;
@@ -1366,6 +1373,8 @@ export async function requestResults(
     }
 
     let priceCurrencyRank: PricingResult["priceCurrencyRank"];
+    const rawCurrency = result.listing.price?.currency ?? "no price";
+    const priceCurrencyTag = UNCONVERT_CURRENCY[rawCurrency] ?? rawCurrency;
     if (
       result.listing.price?.currency &&
       result.listing.price.currency in CONVERT_CURRENCY
@@ -1419,6 +1428,7 @@ export async function requestResults(
         }) ?? "",
       priceAmount: result.listing.price?.amount ?? 0,
       priceCurrency: result.listing.price?.currency ?? "no price",
+      priceCurrencyTag,
       priceCurrencyRank,
       normalizedPrice,
       normalizedPriceCurrency,
@@ -1585,6 +1595,7 @@ function parseFetchResult(result: FetchResult): PricingResult["displayItem"] {
     }),
     sockets: result.item.sockets,
     itemTags,
+    affixCounts: countAffixes(result),
     icon: {
       url: result.item.icon,
       w: result.item.w,
@@ -1593,6 +1604,64 @@ function parseFetchResult(result: FetchResult): PricingResult["displayItem"] {
   };
 
   return displayItem;
+}
+
+/**
+ * Counts prefixes and suffixes from the mod tiers ("P4", "S3"; a line shown as
+ * "P6 + P4" is two mods). Undefined when the site gives no tier at all
+ * (e.g. unidentified items).
+ */
+export function countAffixes(
+  result: FetchResult,
+): { prefixes: number; suffixes: number } | undefined {
+  let prefixes = 0;
+  let suffixes = 0;
+  let found = false;
+  const add = (tier: string | undefined) => {
+    const kind = tier?.trim()[0];
+    if (kind === "P") {
+      prefixes += 1;
+      found = true;
+    } else if (kind === "S") {
+      suffixes += 1;
+      found = true;
+    }
+  };
+
+  const meta = result.item.extended?.mods;
+  for (const key of ["explicit", "fractured", "desecrated", "crafted"]) {
+    for (const mod of meta?.[key] ?? []) add(mod.tier);
+  }
+
+  if (!found) {
+    // newer format: mod info inside each line, a hybrid mod shows on 2 lines
+    const seen = new Set<string>();
+    for (const list of [
+      result.item.explicitMods,
+      result.item.fracturedMods,
+      result.item.desecratedMods,
+      result.item.craftedMods,
+    ]) {
+      for (const line of list ?? []) {
+        if (typeof line === "string") continue;
+        for (const mod of line.mods ?? []) {
+          const key = `${mod.name ?? ""}|${mod.tier ?? ""}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          add(mod.tier);
+        }
+      }
+    }
+  }
+
+  for (const veiled of result.item.veiledMods ?? []) {
+    const text = typeof veiled === "string" ? veiled : veiled.description;
+    if (text.startsWith("Prefix")) prefixes += 1;
+    else suffixes += 1;
+    found = true;
+  }
+
+  return found ? { prefixes, suffixes } : undefined;
 }
 
 function parseMods(result: FetchResult): {
