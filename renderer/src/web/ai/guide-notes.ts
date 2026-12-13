@@ -110,6 +110,13 @@ const IMAGE_CATEGORY: Array<[RegExp, string]> = [
 /** Base name -> trade category, when there is no image to go by. */
 const NAME_CATEGORY: Array<[RegExp, string]> = [
   [/ trap$/i, "weapon.trap"],
+  [/ (dagger|knife|shank|kris|dirk|stiletto)$/i, "weapon.dagger"],
+  [/ (shield)$/i, "armour.shield"],
+  [/ (buckler)$/i, "armour.buckler"],
+  [/ (focus)$/i, "armour.focus"],
+  [/ (quiver)$/i, "armour.quiver"],
+  [/ claw$/i, "weapon.claw"],
+  [/ flail$/i, "weapon.flail"],
   [/ wand$/i, "weapon.wand"],
   [/ crossbow$/i, "weapon.crossbow"],
   [/ bow$/i, "weapon.bow"],
@@ -118,6 +125,17 @@ const NAME_CATEGORY: Array<[RegExp, string]> = [
   [/ spear$/i, "weapon.spear"],
   [/ sceptre$/i, "weapon.sceptre"],
 ];
+
+/** Trade category of an item base, from its image or its name. */
+export function categoryOfBase(
+  base: string,
+  imagePath = "",
+): string | undefined {
+  return (
+    IMAGE_CATEGORY.find(([re]) => re.test(imagePath))?.[1] ??
+    NAME_CATEGORY.find(([re]) => re.test(` ${base}`))?.[1]
+  );
+}
 
 /**
  * A search for one weapon or armour base ("Clay Trap") becomes a search for

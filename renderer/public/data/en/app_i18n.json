@@ -784,6 +784,14 @@
     "fix_swapped_not_weapon": "Fixed: \"{0}\" does not roll on weapons; searching \"{1}\" instead.",
     "fix_removed_weapon_only": "Left out: \"{0}\" only rolls on weapons.",
     "fix_removed_no_listing": "Left out: \"{0}\" — no listing of this item type has it.",
-    "key_placeholder_google": "Gemini API key (aistudio.google.com)"
+    "key_placeholder_google": "Gemini API key (aistudio.google.com)",
+    "upgrades": "Upgrades",
+    "upgrades_hint": "Equipment worth buying, with the stats the new item needs. The app searches the trade site at three price levels: the minimums, +50% and ×2.",
+    "upgrade_current": "Your current item",
+    "upgrade_empty_slot": "empty",
+    "upgrade_stat_missing": "No trade stat has this text, so it was left out of the search.",
+    "stat_avg": "average ≥ {0}",
+    "problem_no_category": "Could not tell which item type to search for this slot.",
+    "problem_no_stats": "None of these stats exists on the trade site with this wording."
   }
 }

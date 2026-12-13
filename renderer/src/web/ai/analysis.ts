@@ -18,7 +18,20 @@ import {
   type GuideTradeSearch,
 } from "./guide-notes";
 import { buildAnalysisContext } from "./context";
-import { STATS_ITERATOR } from "@/assets/data";
+import {
+  STATS_ITERATOR,
+  STAT_BY_MATCH_STR_V2,
+  TRADE_STAT_BY_MATCH_STR,
+  type Stat,
+} from "@/assets/data";
+import { useTradeData } from "@/web/background/TradeData";
+import {
+  buildUpgradeSearch,
+  slotCategory,
+  type AiUpgrade,
+  type StatResolver,
+  type UpgradeTarget,
+} from "./upgrade-search";
 import {
   fixSearchStats,
   onlyStat,
@@ -47,6 +60,8 @@ export interface AiResult {
   summary: string;
   correct_choices: string[];
   actions: AiAction[];
+  /** equipment to buy, with the stats the new item needs */
+  upgrades: AiUpgrade[];
   meta: {
     provider: AiProvider;
     model: string;
@@ -138,6 +153,24 @@ export function readResult(raw: unknown): Omit<AiResult, "meta"> {
       cost: COSTS.has(text(a.cost)) ? (a.cost as AiAction["cost"]) : "cheap",
       slot: text(a.slot),
     }));
+  const upgrades = (Array.isArray(obj.upgrades) ? obj.upgrades : [])
+    .map((u) => (u ?? {}) as Record<string, unknown>)
+    .filter((u) => text(u.slot))
+    .map<AiUpgrade>((u) => ({
+      slot: text(u.slot),
+      goal: text(u.goal),
+      priority: PRIORITIES.has(text(u.priority))
+        ? (u.priority as AiUpgrade["priority"])
+        : "medium",
+      stats: (Array.isArray(u.stats) ? u.stats : [])
+        .map((st) => (st ?? {}) as Record<string, unknown>)
+        .filter((st) => text(st.text))
+        .map((st) => ({
+          text: text(st.text),
+          min: typeof st.min === "number" && st.min > 0 ? st.min : 0,
+        })),
+    }))
+    .filter((u) => u.stats.length);
   return {
     summary: text(obj.summary),
     correct_choices: (Array.isArray(obj.correct_choices)
@@ -145,6 +178,7 @@ export function readResult(raw: unknown): Omit<AiResult, "meta"> {
       : []
     ).filter((c): c is string => typeof c === "string" && c.length > 0),
     actions,
+    upgrades,
   };
 }
 
@@ -309,6 +343,35 @@ export function recommendedGeminiModel(sorted: string[]) {
   );
 }
 
+/**
+ * Trade id of a stat text ("# to maximum Life"): the app's stat data first,
+ * then the trade site's own list, which also has the newest mods.
+ */
+export const STAT_RESOLVER: StatResolver = {
+  resolve(matchStr, isWeapon) {
+    const entry = STAT_BY_MATCH_STR_V2(matchStr);
+    if (entry) {
+      const stats: Array<Stat & { id?: string }> =
+        "stats" in entry ? entry.stats : [entry];
+      const matching = stats.filter((st) =>
+        st.matchers.some((m) => m.string === matchStr && !m.negate),
+      );
+      // same text on weapons (local) and elsewhere (global)
+      const pick =
+        matching.find((st) =>
+          isWeapon ? st.id?.startsWith("local_") : !st.id?.startsWith("local_"),
+        ) ?? matching[0];
+      const id = pick?.trade.ids.explicit?.[0] ?? pick?.trade.ids.implicit?.[0];
+      if (id) return id;
+    }
+    for (const text of [matchStr, `+${matchStr}`, `${matchStr} (Local)`]) {
+      const id = TRADE_STAT_BY_MATCH_STR(text)?.explicit?.[0];
+      if (id) return id;
+    }
+    return undefined;
+  },
+};
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -378,7 +441,11 @@ export const useAiAnalysis = createGlobalState(() => {
   const busy = shallowRef(false);
   const error = shallowRef<{ code: string; message: string } | null>(null);
   const startedAt = shallowRef(0);
-  const result = shallowRef<AiResult | null>(config().lastResult ?? null);
+  // analyses saved before upgrades existed have none
+  const saved = config().lastResult;
+  const result = shallowRef<AiResult | null>(
+    saved ? { ...saved, upgrades: saved.upgrades ?? [] } : null,
+  );
   const trade = reactive<
     Record<
       string,
@@ -391,6 +458,10 @@ export const useAiAnalysis = createGlobalState(() => {
         category?: string;
         /** stats of the guide's search that were corrected or left out */
         fixes?: SearchFix[];
+        /** upgrades: what each stat of the suggestion became in the search */
+        targets?: UpgradeTarget[];
+        /** upgrades: why there is no search */
+        problem?: "no-category" | "no-stats";
       }
     >
   >({});
@@ -610,6 +681,8 @@ export const useAiAnalysis = createGlobalState(() => {
       config().lastResult = next;
       saveConfig();
       for (const key of Object.keys(trade)) Reflect.deleteProperty(trade, key);
+      // look the suggested upgrades up on the trade site right away
+      void searchAllUpgrades(next.upgrades);
     } catch (e) {
       error.value = {
         code: (e as { code?: string }).code ?? "failed",
@@ -627,15 +700,68 @@ export const useAiAnalysis = createGlobalState(() => {
     if (!saved || !league || trade[slot]?.loading) return;
     // also covers searches saved before bases were widened
     const search = widenSearch(saved);
-    const fixed = fixSearchStats(search.body, APP_STAT_DATA);
-    let body = fixed.body;
     trade[slot] = {
       loading: true,
       tiers: [],
       widenedFrom: search.base,
       category: search.base ? search.label : undefined,
-      fixes: fixed.fixes,
     };
+    await runTiers(slot, search.body, league);
+  }
+
+  /** Upgrade suggested by the AI: search built from its stats. */
+  async function searchUpgrade(upgrade: AiUpgrade) {
+    const key = `upgrade:${upgrade.slot}`;
+    const league = leagues.selectedId.value;
+    if (!league || trade[key]?.loading) return;
+    const current = advisor.comparison.value?.items.find(
+      (row) => row.slot === upgrade.slot,
+    );
+    const category = slotCategory(
+      upgrade.slot,
+      current?.mine?.base ?? current?.guide?.base,
+    );
+    if (!category) {
+      trade[key] = { loading: false, tiers: [], problem: "no-category" };
+      return;
+    }
+    // the trade site's own stat list knows the newest mods
+    const tradeData = useTradeData();
+    tradeData.expressInterest();
+    await tradeData.load().catch(() => {});
+    const built = buildUpgradeSearch(upgrade, category, STAT_RESOLVER);
+    trade[key] = {
+      loading: true,
+      tiers: [],
+      targets: built.targets,
+      category,
+    };
+    if (!built.targets.some((t) => t.tradeId)) {
+      trade[key].loading = false;
+      trade[key].problem = "no-stats";
+      return;
+    }
+    await runTiers(key, built.body, league);
+  }
+
+  /** Searches every upgrade one after the other (the trade site limits searches). */
+  let upgradeQueue: Promise<void> = Promise.resolve();
+  function searchAllUpgrades(upgrades: AiUpgrade[]) {
+    for (const upgrade of upgrades) {
+      upgradeQueue = upgradeQueue.then(() => searchUpgrade(upgrade));
+    }
+    return upgradeQueue;
+  }
+
+  /** Three price levels of a search: as asked, then 1.5x and 2x the minimums. */
+  async function runTiers(
+    slot: string,
+    searchBody: GuideTradeSearch["body"],
+    league: string,
+  ) {
+    const fixed = fixSearchStats(searchBody, APP_STAT_DATA);
+    let body = fixed.body;
+    trade[slot].fixes = fixed.fixes;
     const state = trade[slot];
     const run = async (b: GuideTradeSearch["body"]) =>
       await searchWithRetry(b as unknown as TradeRequest, league);
@@ -764,6 +890,8 @@ export const useAiAnalysis = createGlobalState(() => {
     result,
     trade,
     searchTiers,
+    searchUpgrade,
+    searchAllUpgrades,
     league: leagues.selectedId,
   };
 });

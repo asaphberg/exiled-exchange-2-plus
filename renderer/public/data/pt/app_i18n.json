@@ -712,6 +712,14 @@
     "fix_swapped_not_weapon": "Corrigido: \"{0}\" não existe em armas; buscando \"{1}\".",
     "fix_removed_weapon_only": "Removido: \"{0}\" só existe em armas.",
     "fix_removed_no_listing": "Removido: \"{0}\" — nenhum anúncio deste tipo de item tem esse status.",
-    "key_placeholder_google": "Chave da API do Gemini (aistudio.google.com)"
+    "key_placeholder_google": "Chave da API do Gemini (aistudio.google.com)",
+    "upgrades": "Upgrades",
+    "upgrades_hint": "Equipamentos que valem a compra, com os status que o item novo precisa. O app busca no trade em três níveis de preço: os mínimos, +50% e ×2.",
+    "upgrade_current": "Seu item atual",
+    "upgrade_empty_slot": "vazio",
+    "upgrade_stat_missing": "Nenhum status do trade tem esse texto; ficou fora da busca.",
+    "stat_avg": "média ≥ {0}",
+    "problem_no_category": "Não consegui saber o tipo de item deste equipamento para buscar.",
+    "problem_no_stats": "Nenhum destes status existe no trade com esse texto."
   }
 }

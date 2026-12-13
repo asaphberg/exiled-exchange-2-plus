@@ -137,6 +137,7 @@ describe("AI analysis helpers", () => {
       summary: "",
       correct_choices: [],
       actions: [],
+      upgrades: [],
     });
   });
 });

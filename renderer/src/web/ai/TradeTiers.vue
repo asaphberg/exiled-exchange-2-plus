@@ -1,5 +1,10 @@
 <template>
   <div class="flex flex-col gap-3 rounded-lg bg-gray-900/70 p-3">
+    <div v-if="state?.problem" class="text-sm text-orange-300">
+      <i class="fas fa-exclamation-triangle mr-1" />{{
+        t(`:problem_${state.problem.replace("-", "_")}`)
+      }}
+    </div>
     <div
       v-for="(fix, idx) in state?.fixes ?? []"
       :key="idx"

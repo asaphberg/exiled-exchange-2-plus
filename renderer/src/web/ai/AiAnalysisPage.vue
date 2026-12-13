@@ -400,6 +400,75 @@
           </div>
         </div>
       </section>
+
+      <!-- ============ upgrades ============ -->
+      <section v-if="result.upgrades.length" class="rounded-xl bg-gray-900 p-4">
+        <h3 class="section-title">
+          <i class="fas fa-arrow-circle-up text-green-400" />
+          {{ t(":upgrades") }}
+          <span class="count">{{ result.upgrades.length }}</span>
+        </h3>
+        <p class="-mt-1 mb-3 text-xs text-gray-500">
+          {{ t(":upgrades_hint") }}
+        </p>
+        <div class="flex flex-col gap-3">
+          <div
+            v-for="upgrade in result.upgrades"
+            :key="upgrade.slot"
+            class="rounded-lg border border-gray-700/60 bg-gray-800 p-3"
+          >
+            <div class="flex items-start gap-3">
+              <span
+                class="mt-2 h-2.5 w-2.5 shrink-0 rounded-full"
+                :class="priorityDot(upgrade.priority)"
+                :title="t(`:priority_${upgrade.priority}`)"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="pill bg-gray-700 text-gray-200">{{
+                    upgrade.slot
+                  }}</span>
+                  <span class="font-semibold text-white">{{
+                    upgrade.goal
+                  }}</span>
+                </div>
+                <div class="mt-1 text-xs text-gray-500">
+                  {{ t(":upgrade_current") }}:
+                  <span class="text-gray-300">{{
+                    currentItem(upgrade.slot)
+                  }}</span>
+                </div>
+                <div class="mt-2 flex flex-wrap gap-1.5">
+                  <span
+                    v-for="(target, idx) in upgradeTargets(upgrade)"
+                    :key="idx"
+                    class="pill"
+                    :class="
+                      target.missing
+                        ? 'bg-gray-700 text-gray-400 line-through'
+                        : 'bg-sky-900/40 text-sky-100'
+                    "
+                    :title="target.missing ? t(':upgrade_stat_missing') : ''"
+                    >{{ target.label }}</span
+                  >
+                </div>
+              </div>
+              <button
+                class="shrink-0 rounded-md bg-gray-700 px-3 py-1.5 text-sm hover:bg-gray-600"
+                @click="toggleUpgrade(upgrade)"
+              >
+                <i class="fas fa-search-dollar mr-1" />
+                {{ upgradeOpen(upgrade) ? t(":trade_hide") : t(":trade_show") }}
+              </button>
+            </div>
+            <trade-tiers
+              v-if="upgradeOpen(upgrade)"
+              :slot-name="`upgrade:${upgrade.slot}`"
+              class="mt-3"
+            />
+          </div>
+        </div>
+      </section>
     </template>
 
     <section v-if="otherTradeSlots.length" class="rounded-xl bg-gray-900 p-4">
@@ -441,6 +510,7 @@ import {
 import { useI18nNs } from "@/web/i18n";
 import { useBuildAdvisor } from "@/web/build/advisor";
 import { searchForSlot, useAiAnalysis, type AiAction } from "./analysis";
+import type { AiUpgrade } from "./upgrade-search";
 import TradeTiers from "./TradeTiers.vue";
 
 const CATEGORY_ICONS: Record<string, string> = {
@@ -578,6 +648,38 @@ export default defineComponent({
     watch(ai.result, () => {
       priorityTab.value = actionGroups.value[0]?.priority ?? "high";
     });
+
+    // upgrade cards start open; their searches start right after an analysis
+    const closedUpgrades = reactive<Record<string, boolean>>({});
+    function upgradeOpen(upgrade: AiUpgrade) {
+      return !closedUpgrades[upgrade.slot];
+    }
+    function toggleUpgrade(upgrade: AiUpgrade) {
+      closedUpgrades[upgrade.slot] = upgradeOpen(upgrade);
+      // analyses saved earlier have not searched yet
+      if (upgradeOpen(upgrade) && !ai.trade[`upgrade:${upgrade.slot}`]) {
+        void ai.searchUpgrade(upgrade);
+      }
+    }
+    function upgradeTargets(upgrade: AiUpgrade) {
+      const searched = ai.trade[`upgrade:${upgrade.slot}`]?.targets;
+      return upgrade.stats.map((stat, idx) => {
+        const hashes = (stat.text.match(/#/g) ?? []).length;
+        const label =
+          hashes > 1
+            ? `${stat.text} (${t(":stat_avg", [stat.min])})`
+            : stat.min > 0
+              ? `≥ ${stat.text.replace("#", String(stat.min))}`
+              : stat.text;
+        return { label, missing: Boolean(searched && !searched[idx]?.tradeId) };
+      });
+    }
+    function currentItem(slot: string) {
+      const row = advisor.comparison.value?.items.find((r) => r.slot === slot);
+      if (!row?.mine) return t(":upgrade_empty_slot");
+      const { name, base } = row.mine;
+      return name && name !== base ? `${name} (${base})` : base;
+    }
 
     function tradeSlot(action: AiAction) {
       if (action.category !== "item" && action.category !== "flask") {
@@ -729,6 +831,16 @@ export default defineComponent({
         })[cost] ?? "bg-gray-700 text-gray-300",
       tradeSlot,
       otherTradeSlots,
+      upgradeOpen,
+      toggleUpgrade,
+      upgradeTargets,
+      currentItem,
+      priorityDot: (priority: string) =>
+        priority === "high"
+          ? "bg-red-400"
+          : priority === "medium"
+            ? "bg-orange-400"
+            : "bg-gray-400",
       toggleTrade,
       formatInt,
     };
