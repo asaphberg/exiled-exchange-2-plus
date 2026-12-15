@@ -216,7 +216,13 @@ describe("compareBuilds", () => {
       mine: 2100,
       guide: 4200,
     });
-    expect(res.issues).toEqual({ skills: 2, supports: 1, items: 2, tree: 3 });
+    expect(res.issues).toEqual({
+      skills: 1,
+      gemLevels: 1,
+      supports: 1,
+      items: 2,
+      tree: 3,
+    });
   });
 });
 

@@ -109,3 +109,56 @@ describe("charms and flasks", () => {
     });
   });
 });
+
+describe("comparing with a Path of Building character", () => {
+  it("knows the kind of a magic flask or charm", async () => {
+    const { itemKind } = await import("@/web/build/compare");
+    expect(itemKind("Sprouting Thawing Charm of the Copious")).toBe("thawing charm");
+    expect(itemKind("Soaked Thawing Charm")).toBe("thawing charm");
+    expect(itemKind("Novice's Transcendent Life Flask of the Bottomless")).toBe("life flask");
+    expect(itemKind("Silver Charm")).toBe("silver charm");
+  });
+
+  it("counts lower gem levels apart from missing skills, and rares by half their stats", async () => {
+    const { compareBuilds } = await import("@/web/build/compare");
+    const { activeStage } = await import("@/web/build/pob-build");
+    const gem = (typeLine: string, level: number) => ({
+      typeLine,
+      properties: [{ name: "Level", values: [[String(level), 0]] as Array<[string, number]> }],
+      socketedItems: [],
+    });
+    const ring = (mods: string[]) => ({
+      inventoryId: "Ring",
+      name: "Some Ring",
+      typeLine: "Ruby Ring",
+      baseType: "Ruby Ring",
+      rarity: "Rare",
+      explicitMods: mods,
+    });
+    const mine = apiCharacterToPobBuild({
+      ...CHARACTER,
+      skills: [gem("Gas Arrow", 18)],
+      equipment: [ring(["+50 to maximum Life", "+20% to Fire Resistance"])],
+    });
+    const guide = apiCharacterToPobBuild({
+      ...CHARACTER,
+      skills: [gem("Gas Arrow", 20), gem("Frost Bomb", 18)],
+      equipment: [
+        ring([
+          "+70 to maximum Life",
+          "+30% to Fire Resistance",
+          "+25% to Cold Resistance",
+          "+10 to Dexterity",
+        ]),
+      ],
+    });
+    const strict = compareBuilds(mine, activeStage(mine), guide, activeStage(guide));
+    expect(strict.issues).toMatchObject({ skills: 1, gemLevels: 1, items: 1 });
+    const lenient = compareBuilds(mine, activeStage(mine), guide, activeStage(guide), {
+      lenientItems: true,
+    });
+    // 2 of the guide ring's 4 stat types: not behind for a real character
+    expect(lenient.items[0]).toMatchObject({ matchedStats: 2, issue: false });
+    expect(lenient.issues.items).toBe(0);
+  });
+});

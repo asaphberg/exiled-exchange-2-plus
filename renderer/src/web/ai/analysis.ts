@@ -621,7 +621,9 @@ export const useAiAnalysis = createGlobalState(() => {
     const name = advisor.guidePlannerName.value;
     return advisor.guideKind.value === "planner" && name
       ? name.replace(/\.(zip|build)$/i, "")
-      : "Path of Building build";
+      : advisor.guide.value
+        ? `${advisor.guide.value.ascendClassName || advisor.guide.value.className} level ${advisor.guide.value.level} (Path of Building)`
+        : "Path of Building build";
   });
 
   const context = computed(() => {

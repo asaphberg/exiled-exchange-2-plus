@@ -394,6 +394,8 @@ export const useBuildAdvisor = createGlobalState(() => {
       activeStage(character.value),
       guide.value,
       stage,
+      // a PoB build is a real character, not a plan with target stats
+      { lenientItems: (config().guideKind ?? "pob") === "pob" },
     );
   });
 

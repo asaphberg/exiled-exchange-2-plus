@@ -38,6 +38,8 @@ export interface ItemComparison {
   matchedStats: number;
   /** every stat the guide asks for, in its order, and whether yours has it */
   stats: Array<{ text: string; have: boolean }>;
+  /** counts as something to improve */
+  issue: boolean;
 }
 
 export interface StatComparison {
@@ -62,7 +64,15 @@ export interface BuildComparison {
     guideUnmapped: number;
   };
   stats: StatComparison[];
-  issues: { skills: number; supports: number; items: number; tree: number };
+  issues: {
+    /** skills of the guide you do not use */
+    skills: number;
+    /** skills you use at a lower gem level or quality than the guide */
+    gemLevels: number;
+    supports: number;
+    items: number;
+    tree: number;
+  };
 }
 
 /** Stats shown in the comparison, in this order (PoB names). */
@@ -178,6 +188,18 @@ function specOf(build: PobBuild, specId?: string) {
  * Charms and flasks can sit in any of their slots: put yours in the slot where
  * the guide has the same base, so "Charm 1" vs "Charm 2" order does not matter.
  */
+/**
+ * What kind of flask or charm an item is, without its magic affixes or tier:
+ * "Sprouting Thawing Charm of the Copious" -> "thawing charm",
+ * "Novice's Transcendent Life Flask of the Bottomless" -> "life flask".
+ */
+export function itemKind(base: string) {
+  return norm(base.replace(/ of .+$/i, ""))
+    .split(" ")
+    .slice(-2)
+    .join(" ");
+}
+
 function pairInterchangeable(
   mine: Record<string, PobItem>,
   guide: Record<string, PobItem>,
@@ -185,15 +207,15 @@ function pairInterchangeable(
   for (const kind of ["Charm ", "Flask "]) {
     for (const [slot, wanted] of Object.entries(guide)) {
       if (!slot.startsWith(kind)) continue;
-      const base = norm(wanted.base);
-      if (mine[slot] && norm(mine[slot].base) === base) continue;
+      const base = itemKind(wanted.base);
+      if (mine[slot] && itemKind(mine[slot].base) === base) continue;
       const other = Object.keys(mine).find(
         (s) =>
           s !== slot &&
           s.startsWith(kind) &&
-          norm(mine[s].base) === base &&
+          itemKind(mine[s].base) === base &&
           // do not take it from a slot where the guide wants that same base
-          norm(guide[s]?.base ?? "") !== base,
+          itemKind(guide[s]?.base ?? "") !== base,
       );
       if (!other) continue;
       const moved = mine[other];
@@ -221,11 +243,21 @@ export function equivalentStatKeys(slot: string, key: string): string[] {
   return [key];
 }
 
+export interface CompareOptions {
+  /**
+   * The guide is a real character (a Path of Building build) rather than a
+   * plan: its rares have many rolled stats, so an item only counts as behind
+   * when it has fewer than half of their stat types.
+   */
+  lenientItems?: boolean;
+}
+
 export function compareBuilds(
   mine: PobBuild,
   mineStage: PobStage,
   guide: PobBuild,
   guideStage: PobStage,
+  options: CompareOptions = {},
 ): BuildComparison {
   const myLevel = mine.level;
   const notYet = (minLevel?: number) =>
@@ -307,7 +339,7 @@ export function compareBuilds(
     const g = guideItems[slot];
     const m = myItems[slot];
     const base = { slot, guide: g, mine: m, missingStats: [], matchedStats: 0 };
-    if (!g) return { ...base, status: "extra", stats: [] };
+    if (!g) return { ...base, status: "extra", stats: [], issue: false };
 
     const wanted = g.mods.filter(
       (mod) => mod.kind === "explicit" || mod.kind === "implicit",
@@ -319,10 +351,12 @@ export function compareBuilds(
     }));
 
     if (!m) {
+      const later = notYet(g.minLevel);
       return {
         ...base,
-        status: notYet(g.minLevel) ? "later" : "missing",
+        status: later ? "later" : "missing",
         stats,
+        issue: !later,
       };
     }
     if (g.rarity === "UNIQUE") {
@@ -332,15 +366,20 @@ export function compareBuilds(
         status: same ? "ok" : "different-unique",
         matchedStats: same ? 1 : 0,
         stats: [],
+        issue: !same,
       };
     }
     const missingStats = stats.filter((s) => !s.have).map((s) => s.text);
+    const matchedStats = wanted.length - missingStats.length;
     return {
       ...base,
       status: missingStats.length ? "missing-stats" : "ok",
       missingStats,
-      matchedStats: wanted.length - missingStats.length,
+      matchedStats,
       stats,
+      issue:
+        missingStats.length > 0 &&
+        (!options.lenientItems || matchedStats * 2 < wanted.length),
     };
   });
 
@@ -368,9 +407,6 @@ export function compareBuilds(
     (stat) => stat in mine.stats || stat in guide.stats,
   ).map((stat) => ({ stat, mine: mine.stats[stat], guide: guide.stats[stat] }));
 
-  const countsAsIssue = (status: string) =>
-    status !== "ok" && status !== "extra" && status !== "later";
-
   return {
     skills,
     extraSkills,
@@ -378,7 +414,10 @@ export function compareBuilds(
     tree,
     stats,
     issues: {
-      skills: skills.filter((s) => countsAsIssue(s.status)).length,
+      skills: skills.filter((s) => s.status === "missing").length,
+      gemLevels: skills.filter(
+        (s) => s.status === "low-level" || s.status === "low-quality",
+      ).length,
       supports: skills
         .filter((s) => s.status !== "later")
         .reduce(
@@ -388,7 +427,7 @@ export function compareBuilds(
               .length,
           0,
         ),
-      items: items.filter((i) => countsAsIssue(i.status)).length,
+      items: items.filter((i) => i.issue).length,
       tree: tree.missing,
     },
   };

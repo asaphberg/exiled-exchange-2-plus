@@ -479,8 +479,8 @@
                   class="flex h-14 w-14 shrink-0 items-center justify-center rounded-md bg-gray-900"
                 >
                   <img
-                    v-if="row.mine?.icon"
-                    :src="row.mine.icon"
+                    v-if="row.mine && itemIcon(row.mine)"
+                    :src="itemIcon(row.mine)"
                     class="max-h-full max-w-full object-contain"
                   />
                   <i v-else class="fas fa-ban text-gray-700" />
@@ -615,7 +615,7 @@ import {
 import { useI18nNs } from "@/web/i18n";
 import { ITEM_BY_REF } from "@/assets/data";
 import { useBuildAdvisor } from "./advisor";
-import type { PobBuild } from "./pob-build";
+import type { PobBuild, PobItem } from "./pob-build";
 import type {
   ItemComparison,
   SkillComparison,
@@ -721,10 +721,32 @@ export default defineComponent({
         )
       );
     }
+    // the comparison decides what counts as behind (stricter for plans)
     function itemHasIssue(row: ItemComparison) {
-      return (
-        row.status !== "ok" && row.status !== "extra" && row.status !== "later"
-      );
+      return row.issue;
+    }
+
+    /**
+     * Item image: the game's own when the source has it (official API), else
+     * the app's item data (uniques by name, other items by base, without
+     * magic affixes: "Sprouting Thawing Charm of the Copious").
+     */
+    function itemIcon(item: PobItem) {
+      if (item.icon) return item.icon;
+      const valid = (icon?: string) =>
+        icon && icon !== "%NOT_FOUND%" ? icon : "";
+      if (item.rarity === "UNIQUE") {
+        const icon = valid(ITEM_BY_REF("UNIQUE", item.name)?.[0]?.icon);
+        if (icon) return icon;
+      }
+      const words = item.base.replace(/ of .+$/i, "").split(" ");
+      for (let i = 0; i < words.length; i++) {
+        const icon = valid(
+          ITEM_BY_REF("ITEM", words.slice(i).join(" "))?.[0]?.icon,
+        );
+        if (icon) return icon;
+      }
+      return "";
     }
 
     const statusIcon = (status: SkillComparison["status"]) =>
@@ -866,6 +888,12 @@ export default defineComponent({
           count: issues.skills,
         },
         {
+          key: "gems",
+          icon: "fas fa-level-down-alt",
+          label: t(":sum_gem_levels"),
+          count: issues.gemLevels,
+        },
+        {
           key: "supports",
           icon: "fas fa-link",
           label: t(":sum_supports"),
@@ -985,7 +1013,10 @@ export default defineComponent({
         if (advisor.guideKind.value === "planner" && name) {
           return name.replace(/\.(zip|build)$/i, "");
         }
-        return t(":guide_pob");
+        const g = advisor.guide.value;
+        return g
+          ? t(":guide_pob_title", [g.ascendClassName || g.className, g.level])
+          : t(":guide_pob");
       }),
       guideHasItems: computed(() =>
         (comparison.value?.items ?? []).some((row) => row.guide),
@@ -1005,6 +1036,7 @@ export default defineComponent({
       visibleItems,
       skillHasIssue,
       itemHasIssue,
+      itemIcon,
       skillIconClass,
       skillIconTitle,
       itemStatusIcon,

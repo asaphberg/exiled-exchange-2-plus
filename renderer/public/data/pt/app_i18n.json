@@ -626,7 +626,9 @@
     "open_pob": "Abrir Path of Building",
     "pick_api_file": "Escolher arquivo…",
     "pob_not_installed": "Não encontrei o Path of Building Community (PoE2) neste PC.",
-    "file_no_character": "Este arquivo não tem um personagem da API oficial (poe_api_response.json)."
+    "file_no_character": "Este arquivo não tem um personagem da API oficial (poe_api_response.json).",
+    "sum_gem_levels": "gemas abaixo do nível do guia",
+    "guide_pob_title": "{0} · nível {1} (Path of Building)"
   },
   "ai": {
     "provider": "Provedor de IA",

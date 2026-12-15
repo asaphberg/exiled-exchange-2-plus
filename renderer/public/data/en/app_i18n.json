@@ -698,7 +698,9 @@
     "open_pob": "Open Path of Building",
     "pick_api_file": "Choose file…",
     "pob_not_installed": "Path of Building Community (PoE2) was not found on this PC.",
-    "file_no_character": "This file has no character from the official API (poe_api_response.json)."
+    "file_no_character": "This file has no character from the official API (poe_api_response.json).",
+    "sum_gem_levels": "gems below the guide's level",
+    "guide_pob_title": "{0} · level {1} (Path of Building)"
   },
   "ai": {
     "provider": "AI provider",
