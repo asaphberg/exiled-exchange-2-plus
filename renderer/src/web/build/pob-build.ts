@@ -53,6 +53,8 @@ export interface PobItem {
   minLevel?: number;
   /** image URL, when the source has it (official API) */
   icon?: string;
+  /** skills the item grants ("Grants Skill: Level 13 Blazing Vortex") */
+  grantedSkills?: Array<{ name: string; level: number }>;
 }
 
 export interface PobItemSet {
@@ -250,8 +252,15 @@ export function parsePobItem(id: string, raw: string): PobItem | undefined {
   let itemLevel: number | undefined;
   let quality: number | undefined;
   let implicitCount = 0;
+  const grantedSkills: Array<{ name: string; level: number }> = [];
+  const readGrant = (line: string) => {
+    const m = /^(?:\{[^}]*\})*Grants Skill: Level (\d+) (.+)$/.exec(line);
+    if (m) grantedSkills.push({ name: m[2].trim(), level: Number(m[1]) });
+    return Boolean(m);
+  };
   for (; idx < lines.length; idx++) {
     const line = lines[idx];
+    if (readGrant(line)) continue;
     if (line.startsWith("Implicits:")) {
       implicitCount = Number(line.slice("Implicits:".length)) || 0;
       idx++;
@@ -271,6 +280,7 @@ export function parsePobItem(id: string, raw: string): PobItem | undefined {
       continue;
     }
     if (line === "Mirrored" || line === "Sanctified") continue;
+    if (readGrant(line)) continue;
 
     const tags = new Set<string>();
     let range: number | undefined;
@@ -318,6 +328,7 @@ export function parsePobItem(id: string, raw: string): PobItem | undefined {
     quality,
     mods,
     corrupted,
+    ...(grantedSkills.length ? { grantedSkills } : {}),
   };
 }
 

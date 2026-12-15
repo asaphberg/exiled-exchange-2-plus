@@ -180,6 +180,43 @@ function itemsOf(build: PobBuild, itemSetId?: string) {
   return slots;
 }
 
+/**
+ * Skills granted by equipped items ("Grants Skill: Level 13 Blazing Vortex")
+ * that the build's skill list does not have: Path of Building does not
+ * always save them there.
+ */
+function withGrantedSkills(
+  groups: PobSkillGroup[],
+  items: Record<string, PobItem>,
+): PobSkillGroup[] {
+  const have = new Set(
+    groups.flatMap((g) => g.gems.filter((gem) => !gem.isSupport).map((gem) => norm(gem.name))),
+  );
+  const added: PobSkillGroup[] = [];
+  for (const [slot, item] of Object.entries(items)) {
+    for (const skill of item.grantedSkills ?? []) {
+      if (have.has(norm(skill.name))) continue;
+      have.add(norm(skill.name));
+      added.push({
+        label: "",
+        slot,
+        enabled: true,
+        gems: [
+          {
+            name: skill.name,
+            skillId: "",
+            level: skill.level,
+            quality: 0,
+            enabled: true,
+            isSupport: false,
+          },
+        ],
+      });
+    }
+  }
+  return [...groups, ...added];
+}
+
 function specOf(build: PobBuild, specId?: string) {
   return build.specs.find((s) => s.id === specId) ?? build.specs[0];
 }
@@ -264,8 +301,14 @@ export function compareBuilds(
     minLevel !== undefined && myLevel > 0 && minLevel > myLevel;
 
   // --- skills and supports ---
-  const myGroups = groupsOf(mine, mineStage.skillSetId);
-  const guideGroups = groupsOf(guide, guideStage.skillSetId);
+  const myGroups = withGrantedSkills(
+    groupsOf(mine, mineStage.skillSetId),
+    itemsOf(mine, mineStage.itemSetId),
+  );
+  const guideGroups = withGrantedSkills(
+    groupsOf(guide, guideStage.skillSetId),
+    itemsOf(guide, guideStage.itemSetId),
+  );
   const usedMine = new Set<PobSkillGroup>();
 
   const skills: SkillComparison[] = [];

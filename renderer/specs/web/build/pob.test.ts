@@ -257,3 +257,23 @@ describe("support tiers and stages", () => {
     expect(stages[2]).toMatchObject({ skillSetId: "2", itemSetId: "2", specId: "3" });
   });
 });
+
+describe("skills granted by items", () => {
+  it("reads them from the item text and compares them like gems", async () => {
+    const { parsePobItem } = await import("@/web/build/pob-build");
+    const bow = parsePobItem(
+      "1",
+      [
+        "Rarity: UNIQUE",
+        "The Flame of Hope",
+        "Tribal Bow",
+        "Item Level: 80",
+        "Grants Skill: Level 13 Blazing Vortex",
+        "Implicits: 0",
+        "+60% increased Physical Damage",
+      ].join("\n"),
+    )!;
+    expect(bow.grantedSkills).toEqual([{ name: "Blazing Vortex", level: 13 }]);
+    expect(bow.mods.map((m) => m.text)).toEqual(["+60% increased Physical Damage"]);
+  });
+});
